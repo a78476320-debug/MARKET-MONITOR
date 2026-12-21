@@ -1,2 +1,0 @@
-# MARKET-MONITOR
-mm
