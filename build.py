@@ -29,6 +29,31 @@ def prices(tickers):
         raise RuntimeError(f"Only {len(good)} of {len(tickers)} tickers downloaded")
     return close[good]
 
+def nasdaq100():
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+          "Accept": "application/json, text/html"}
+    errors = []
+    try:
+        r = requests.get("https://api.nasdaq.com/api/quote/list-type/nasdaq100", headers=ua, timeout=30)
+        r.raise_for_status()
+        d = r.json()["data"]
+        rows = d.get("data", d)["rows"]
+        tickers = [x["symbol"].strip().replace(".", "-") for x in rows]
+        if len(tickers) >= 90:
+            return tickers
+        errors.append(f"nasdaq.com returned only {len(tickers)} tickers")
+    except Exception as e:
+        errors.append(f"nasdaq.com: {e}")
+    try:
+        r = requests.get("https://www.slickcharts.com/nasdaq100", headers=ua, timeout=30)
+        r.raise_for_status()
+        for t in pd.read_html(io.StringIO(r.text)):
+            if "Symbol" in t.columns and len(t) >= 90:
+                return [str(s).strip().replace(".", "-") for s in t["Symbol"].dropna()]
+        errors.append("slickcharts: no ticker table found")
+    except Exception as e:
+        errors.append(f"slickcharts: {e}")
+    raise RuntimeError("Could not get the Nasdaq-100 list. " + " | ".join(errors))
 
 def ema(c, n):
     return c.ewm(span=n, adjust=False, min_periods=n).mean()
@@ -107,7 +132,7 @@ b.forEach((x,i)=>x.onclick=()=>show(i));show(0);
 
 
 def main():
-    ndx = members("https://en.wikipedia.org/wiki/Nasdaq-100")
+    ndx = nasdaq100()
     spx = members("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies")
     close = prices(sorted(set(ndx + spx + list(SECTORS) + ["SPY", "^IXIC", "^GSPC"])))
     spy = close["SPY"]
