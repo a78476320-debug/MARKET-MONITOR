@@ -6,14 +6,19 @@ import pandas as pd, requests, yfinance as yf
 SECTORS = dict(s.split(":") for s in """XLK:Technology|XLF:Financials|XLV:Health care|XLY:Consumer discretionary|XLP:Consumer staples|XLE:Energy|XLI:Industrials|XLB:Materials|XLU:Utilities|XLRE:Real estate|XLC:Communication services|SMH:Semiconductors|IGV:Software|CIBR:Cybersecurity|SKYY:Cloud computing|XBI:Biotech (equal weight)|IBB:Biotech|IHI:Medical devices|XPH:Pharmaceuticals|KBE:Banks|KRE:Regional banks|KIE:Insurance|IAI:Brokers and exchanges|XHB:Homebuilders|ITB:Home construction|XRT:Retail|XOP:Oil and gas exploration|OIH:Oil services|XME:Metals and mining|GDX:Gold miners|SIL:Silver miners|COPX:Copper miners|URA:Uranium|TAN:Solar|LIT:Lithium and batteries|JETS:Airlines|IYT:Transportation|ITA:Aerospace and defense|PAVE:Infrastructure|PEJ:Leisure and entertainment|FDN:Internet""".split("|"))
 EMAS = (10, 21, 50)
 
-
 def members(url):
-    html = requests.get(url, headers={"User-Agent": "market-monitor/1.0"}, timeout=30).text
-    for t in pd.read_html(io.StringIO(html)):
-        for col in ("Symbol", "Ticker"):
-            if col in t.columns and len(t) > 90:
-                return [str(s).strip().replace(".", "-") for s in t[col]]
-    raise RuntimeError(f"No ticker table found at {url}")
+    r = requests.get(url, headers={"User-Agent": "market-monitor/1.0"}, timeout=30)
+    r.raise_for_status()
+    best = None
+    for t in pd.read_html(io.StringIO(r.text)):
+        t.columns = [" ".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in t.columns]
+        col = next((c for c in t.columns if c.strip().lower() in ("ticker", "symbol")), None)
+        if col is not None and (best is None or len(t) > len(best[0])):
+            best = (t, col)
+    if best is None or len(best[0]) < 50:
+        raise RuntimeError(f"No ticker table found at {url}")
+    t, col = best
+    return [str(s).strip().replace(".", "-") for s in t[col].dropna()]
 
 
 def prices(tickers):
