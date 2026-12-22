@@ -1,4 +1,4 @@
-"""The market environment tab: indexes against their averages, institutional selling, and breadth."""
+"""The market page: indexes against their averages, institutional selling, and breadth."""
 import pandas as pd
 
 from . import calc, settings as s
@@ -7,15 +7,12 @@ from . import calc, settings as s
 def index_row(ticker, close):
     c = close.dropna()
     avgs = calc.averages(c)
-    above = pd.DataFrame({k: c > a for k, a in avgs.items()})
     last = c.iloc[-1]
     return {
         "t": ticker, "name": s.INDEXES[ticker], "last": last, "day": (last / c.iloc[-2] - 1) * 100,
-        "from_high": (last / c.iloc[-252:].max() - 1) * 100,
         "avgs": [{"label": k, "value": a.iloc[-1], "above": bool(last > a.iloc[-1]),
                   "gap": (last / a.iloc[-1] - 1) * 100, "rising": bool(a.iloc[-1] > a.iloc[-6])} for k, a in avgs.items()],
-        "above": int(above.iloc[-1].sum()),
-        "history": above.sum(axis=1).iloc[-s.HISTORY_DAYS:].astype(int).tolist(),
+        "above": sum(bool(last > a.iloc[-1]) for a in avgs.values()),
     }
 
 
@@ -56,13 +53,7 @@ def follow_through(close, low_price, volume):
 
 
 def stock_breadth(close):
-    """% of the scanned stocks above their 21 EMA, 50 SMA and 200 SMA, per day."""
-    out = pd.DataFrame({k: (close > a).sum(axis=1) / a.notna().sum(axis=1) * 100
-                        for k, a in calc.averages(close).items() if k != "10 EMA"})
-    return out.iloc[-s.HISTORY_DAYS:]
-
-
-def sector_breadth(close):
-    """% of the sector ETFs above their 21 EMA and 50 SMA, per day."""
+    """% of the scanned stocks above their 50 SMA and 200 SMA, per day."""
     avgs = calc.averages(close)
-    return pd.DataFrame({k: (close > avgs[k]).sum(axis=1) / close.shape[1] * 100 for k in ("21 EMA", "50 SMA")})
+    return pd.DataFrame({k: (close > avgs[k]).sum(axis=1) / avgs[k].notna().sum(axis=1) * 100
+                         for k in ("50 SMA", "200 SMA")}).iloc[-s.HISTORY_DAYS:]

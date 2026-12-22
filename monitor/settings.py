@@ -7,20 +7,15 @@ INDEXES = {"^GSPC": "S&P 500", "^IXIC": "Nasdaq Composite", "^NDX": "Nasdaq-100"
            "^RUT": "Russell 2000", "^SP400": "S&P MidCap 400"}
 VOLUME_INDEXES = ("^GSPC", "^IXIC")   # Yahoo has usable volume for these two only
 BENCHMARK = "SPY"                     # leading and lagging are measured against this
-VIX = "^VIX"
 
 # Lists
+TOP_SWING = 10
 TOP_STOCKS = 15          # rows in the Nasdaq-100 and S&P 500 lists
-TOP_SECTORS = 10
-EMERGING = 5
-EMERGING_LOOKBACK = 10   # trading days
-TOP_GROUPS = 10
-GROUP_MIN_STOCKS = 3     # smaller industry groups are not ranked
-TOP_SWING = 20
+TOP_LEADERS = 5          # rows on each side of leading and lagging
+GROUP_MIN_STOCKS = 3     # smaller industry groups don't count towards the swing score
 
-# Leading and lagging
-RACE_DAYS = 63           # everyone starts level with SPY this many trading days ago (3 months)
-RACE_CHANGE = 10         # gaining or slipping is judged over the last this many days
+# Leading is beating SPY over this many trading days (3 months), lagging is trailing it
+COMPARE_DAYS = 63
 
 # Market environment
 HISTORY_DAYS = 60
@@ -46,11 +41,3 @@ BASE_MIN_BARS = 5
 RANGE_BARS = (5, 15)      # shortest and longest tight range
 RANGE_MAX_ADR = 2.0       # a range this narrow, in ADRs, is "tight"
 EXTENDED_ADR = 7.0        # ADRs above the 50 SMA
-
-# Scans
-BREAKOUT_VOLUME = 1.3     # times the 50-day average
-BREAKOUT_DAYS = 3
-GAP_PCT = 8.0             # episodic pivot: gap at the open
-GAP_VOLUME = 2.5
-GAP_DAYS = 5
-MOMENTUM_TOP = 97         # percentile

@@ -34,21 +34,17 @@ def test_rs_rating_orders_stocks_and_accepts_recent_listings():
     assert r["fast"] > r["slow"] > r["down"] and r.notna().all() and r.between(1, 99).all()
 
 
-def test_states():
-    assert [calc.state(*p) for p in ((1, 1), (1, -1), (-1, -1), (-1, 1), (np.nan, 1))] == ["Leading", "Weakening", "Lagging", "Improving", None]
-
-
-def test_race_starts_level_and_ends_at_the_3_month_figure():
+def test_leading_and_lagging():
+    assert [calc.state(v) for v in (1, 0, -1, np.nan)] == ["Leading", "Leading", "Lagging", None]
     n = np.arange(300)
     bench = pd.Series(100 * 1.001 ** n, DAYS)
-    late = lambda by: bench * (1 + np.where(n > 270, (n - 270) * by, 0))
-    c = pd.DataFrame({"lead": late(.01), "lag": late(-.01),
-                      "fade": bench * (1 + np.interp(n, [240, 280, 299], [0, .3, .1])),
-                      "turn": bench * (1 - np.interp(n, [240, 280, 299], [0, .3, .1]))}, DAYS)
-    r = calc.race(c, bench)
-    assert len(r) == s.RACE_DAYS + 1 and (r.iloc[0] == 0).all()
-    assert r.iloc[-1].to_dict() == pytest.approx(calc.strength(c, bench).m3.to_dict())
-    assert calc.states(c, bench).to_dict() == {"lead": "Leading", "lag": "Lagging", "fade": "Weakening", "turn": "Improving"}
+    c = pd.DataFrame({k: bench * (1 + np.interp(n, [236, 299], [0, v])) for k, v in {"up": .3, "flat": 0, "down": -.3}.items()}, DAYS)
+    a = calc.against(c, bench)
+    assert len(a) == s.COMPARE_DAYS + 1 and (a.iloc[0] == 0).all()                    # all level at the start
+    assert a.iloc[-1].to_dict() == pytest.approx((calc.gain(c, 63) - calc.gain(bench, 63)).to_dict())
+    assert calc.strength(c, bench).index.tolist() == ["up", "flat", "down"]
+    many = pd.Series({**{f"s{i}": i for i in range(12)}, "new": np.nan})
+    assert stocks.leaders(many) == {"leading": ["s11", "s10", "s9", "s8", "s7"], "lagging": ["s0", "s1", "s2", "s3", "s4"]}
 
 
 def test_volume_share_runs_from_zero_to_one():
@@ -104,10 +100,10 @@ def test_follow_through_day():
 def test_breadth_counts():
     c = pd.DataFrame({"a": np.linspace(10, 20, 300), "b": np.linspace(20, 10, 300)}, DAYS)
     b = market.stock_breadth(c)
-    assert b.iloc[-1].to_dict() == {"21 EMA": 50, "50 SMA": 50, "200 SMA": 50} and len(b) == s.HISTORY_DAYS
+    assert b.iloc[-1].to_dict() == {"50 SMA": 50, "200 SMA": 50} and len(b) == s.HISTORY_DAYS
 
 
-# ---------- buy points and scans ----------
+# ---------- buy points ----------
 
 def test_base_high_is_the_buy_point():
     high = np.r_[np.linspace(50, 100, 60), np.linspace(95, 80, 10), np.linspace(80, 96, 10)]
@@ -141,11 +137,11 @@ def test_new_high_without_a_base_has_no_buy_point():
 def world():
     rng = np.random.default_rng(4)
     names = [f"S{i}" for i in range(60)]
-    etfs = {f"E{i}": {"name": f"Sector {i}", "fund": ""} for i in range(20)}
-    all_t = [*names, *etfs, *s.INDEXES, s.BENCHMARK, s.VIX]
+    etfs = {f"{'XL' if i < 11 else 'E'}{i}": {"name": f"Sector {i}", "fund": ""} for i in range(20)}
+    all_t = [*names, *etfs, *s.INDEXES, s.BENCHMARK]
     drift = {t: 0.0005 + (i % 6) * .0008 if t in names else .0004 for i, t in enumerate(all_t)}
     px = frame({t: 50 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02)
-    info = {t: {"name": t + " <b>&", "sector": "Tech", "group": f"G{i % 8}", "lists": ["ndx", "sp500"]} for i, t in enumerate(names)}
+    info = {t: {"name": t + " <b>&", "group": f"G{i % 8}", "lists": ["ndx", "sp500"]} for i, t in enumerate(names)}
     return px, info, etfs
 
 
@@ -155,10 +151,11 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     page, charted = build.assemble(px, info, etfs, live=live, volume_final=not live, share=.5 if live else 1,
                                    earnings=lambda ts: {ts[0]: "2026-01-20"})
     assert len(page["lists"]["ndx"]) == len(page["lists"]["sp500"]) == 15
-    assert len(page["env"]["indexes"]) == 5 and all(len(r["history"]) == s.HISTORY_DAYS for r in page["env"]["indexes"])
-    assert page["env"]["selling"][0]["through"] == px["Close"].index[-2 if live else -1]
-    scores = [r["score"] for r in page["lists"]["swing"]]
-    assert scores == sorted(scores, reverse=True) and all(0 <= v <= 100 for v in scores)
+    assert len(page["market"]["indexes"]) == 5 and len(page["main"]) == 11 and set(page["main"]) <= set(page["against"]["paths"])
+    assert page["market"]["selling"][0]["through"] == px["Close"].index[-2 if live else -1]
+    sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
+    assert len(sides) == 20 and set(sides) <= set(page["against"]["paths"])
+    assert {r["t"] for r in page["lists"]["swing"]} | set(page["lists"]["ndx"]) <= set(page["minis"])
     monkeypatch.setattr(build, "SITE", tmp_path / "site")
     build.publish(page, charted, px)
     saved = json.loads((tmp_path / "site/data.json").read_text())
@@ -168,15 +165,15 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     close = np.cumsum(bars["c"]) / 100
     assert close == pytest.approx(px["Close"][t].to_numpy(), abs=.006)
     assert (close + np.array(bars["h"]) / 100) == pytest.approx(px["High"][t].to_numpy(), abs=.011)
-    assert all(len(row[-1]) == 160 for row in saved["stocks"]["rows"])
+    assert all(len(m) == 160 for m in saved["minis"].values())
 
 
 def test_swing_list_obeys_its_own_rules(world):
     px, info, _ = world
     sub = {k: v[list(info)] for k, v in px.items()}
     df = stocks.measure(sub, px["Close"][s.BENCHMARK], info)
-    picks, _ = stocks.swing_list(df, stocks.groups(df))
-    assert len(picks)
+    picks, _ = stocks.swing_list(df)
+    assert 0 < len(picks) <= s.TOP_SWING and picks.score.is_monotonic_decreasing and picks.score.between(0, 100).all()
     assert (picks.rs >= s.MIN_RS).all() and (picks["50 SMA"] > 0).all() and (picks["200 SMA"] > 0).all()
     assert (picks.dist <= s.MAX_TO_BUY).all() and (picks.from_high >= -s.MAX_FROM_HIGH).all()
 

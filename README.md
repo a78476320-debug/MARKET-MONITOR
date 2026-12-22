@@ -12,15 +12,16 @@ python -m pytest -q
 
 | Change this | Here |
 |---|---|
-| List lengths, scan rules, averages, distribution day rules | `monitor/settings.py` |
+| List lengths, swing rules, averages, distribution day rules | `monitor/settings.py` |
 | The 41 sector ETFs | `sectors.csv` |
 | How the swing score is weighted | `swing_list` in `monitor/stocks.py` |
 | Update times | `.github/workflows/update.yml` |
 | Look and behaviour of the page | `web/` |
 
-- `monitor/data.py` downloads, `calc.py` holds the shared maths and the race against SPY, `market.py` the market page, `stocks.py` ratings, buy points and scans.
+- `monitor/data.py` downloads, `calc.py` holds the shared maths and the comparison with SPY, `market.py` the market page, `stocks.py` ratings, buy points and the lists.
 - Colour has one meaning on the page: pink is a rise or ahead of SPY, purple is a fall or behind it. Everything else is black, white or grey. The colours are at the top of `web/style.css`.
-- Leading is ahead of SPY since 3 months ago and still gaining over the last 10 days, weakening is ahead but slipping, improving is behind but catching up, lagging is behind and still falling back.
+- Four pages: Home (an index chart that draws itself beside the 11 sectors as bubbles), Market, Stocks, and Leading and lagging.
+- Leading is ahead of SPY over the last 3 months, lagging is behind it. A bubble above the line is leading, and a bigger one is further ahead or behind. Point at the index chart to see any earlier day.
 - Yahoo limits how fast prices can be downloaded, so a build pauses and retries. During market hours a failed build is skipped and the last page stays up.
 - Volume during the day is scaled up by a rough curve of how much normally trades by that time.
 - The swing list has not been tested for profit. It is for finding charts, not for signals.

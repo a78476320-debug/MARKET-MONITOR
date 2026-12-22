@@ -18,10 +18,9 @@ def adr(px, n=20):
     return ((px["High"] / px["Low"]).rolling(n, min_periods=n // 2).mean() - 1) * 100
 
 
-def gain(close, n, ago=0):
-    """% change over n days, ending `ago` days back."""
-    end = -1 - ago
-    return (close.iloc[end] / close.iloc[end - n] - 1) * 100
+def gain(close, n):
+    """% change over n days."""
+    return (close.iloc[-1] / close.iloc[-1 - n] - 1) * 100
 
 
 def percentile(series):
@@ -29,44 +28,27 @@ def percentile(series):
     return (series.rank(pct=True) * 98 + 1).round()
 
 
-def rs_rating(close, ago=0):
+def rs_rating(close):
     """O'Neil-style rating: 12-month gain with the latest quarter counted twice, ranked 1 to 99.
     A stock without a full year of prices is measured from its first day."""
-    c = close.iloc[:len(close) - ago]
-    first = c.bfill().iloc[0]
-    roc = lambda n: c.iloc[-1] / (c.iloc[-1 - n] if len(c) > n else first).fillna(first) - 1
+    first = close.bfill().iloc[0]
+    roc = lambda n: close.iloc[-1] / (close.iloc[-1 - n] if len(close) > n else first).fillna(first) - 1
     return percentile(0.4 * roc(63) + 0.2 * (roc(126) + roc(189) + roc(252)))
 
 
-def strength(close, bench, ago=0):
-    """The RS score behind the top 15 lists: average 1 and 3-month performance against SPY,
-    then the share of the group that each ticker matches or beats."""
-    m1, m3 = (gain(close, n, ago) - gain(bench, n, ago) for n in (21, 63))
-    df = pd.DataFrame({"m1": m1, "m3": m3, "avg": (m1 + m3) / 2})
-    df["score"] = df.avg.rank(pct=True) * 100
-    df["rank"] = df.avg.rank(ascending=False, method="first")
-    return df.sort_values("avg", ascending=False)
+def strength(close, bench):
+    """The order of the top 15 lists: average 1 and 3-month performance against SPY."""
+    return ((gain(close, 21) - gain(bench, 21) + gain(close, 63) - gain(bench, 63)) / 2).sort_values(ascending=False)
 
 
-def race(close, bench):
-    """% points ahead of SPY (or behind it) on each day since a common start 3 months ago, when all were level.
-    The last row is the same figure as "3 months vs SPY"."""
-    c, b = close.iloc[-1 - s.RACE_DAYS:], bench.iloc[-1 - s.RACE_DAYS:]
+def against(close, bench):
+    """% points ahead of SPY (or behind it) on each day since a common start 3 months ago."""
+    c, b = close.iloc[-1 - s.COMPARE_DAYS:], bench.iloc[-1 - s.COMPARE_DAYS:]
     return (c / c.iloc[0]).sub(b / b.iloc[0], axis=0) * 100
 
 
-def states(close, bench):
-    r = race(close, bench)
-    ahead, gained = r.iloc[-1], r.iloc[-1] - r.iloc[-1 - s.RACE_CHANGE]
-    return pd.Series([state(a, g) for a, g in zip(ahead, gained)], r.columns)
-
-
-def state(ahead, gained):
-    """Leading: ahead of SPY and pulling away. Weakening: ahead but slipping.
-    Improving: behind but catching up. Lagging: behind and falling further back."""
-    if pd.isna(ahead) or pd.isna(gained):
-        return None
-    return ("Leading" if gained >= 0 else "Weakening") if ahead >= 0 else ("Improving" if gained >= 0 else "Lagging")
+def state(ahead):
+    return None if pd.isna(ahead) else "Leading" if ahead >= 0 else "Lagging"
 
 
 VOLUME_CURVE = ([0, 0.077, 0.154, 0.231, 0.385, 0.538, 0.692, 0.846, 0.923, 1],
