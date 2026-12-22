@@ -1,0 +1,42 @@
+ticker,name,fund
+XLK,Technology,State Street Technology Select Sector SPDR ETF
+XLF,Financials,State Street Financial Select Sector SPDR ETF
+XLV,Health care,State Street Health Care Select Sector SPDR ETF
+XLY,Consumer discretionary,State Street Consumer Discretionary Select Sector SPDR ETF
+XLP,Consumer staples,State Street Consumer Staples Select Sector SPDR ETF
+XLE,Energy,State Street Energy Select Sector SPDR ETF
+XLI,Industrials,State Street Industrial Select Sector SPDR ETF
+XLB,Materials,State Street Materials Select Sector SPDR ETF
+XLU,Utilities,State Street Utilities Select Sector SPDR ETF
+XLRE,Real estate,State Street Real Estate Select Sector SPDR ETF
+XLC,Communication services,State Street Communication Services Select Sector SPDR ETF
+SMH,Semiconductors,VanEck Semiconductor ETF
+IGV,Software,iShares Expanded Tech-Software Sector ETF
+CIBR,Cybersecurity,First Trust NASDAQ Cybersecurity ETF
+SKYY,Cloud computing,First Trust Cloud Computing ETF
+XBI,Biotech (equal weight),State Street SPDR S&P Biotech ETF
+IBB,Biotech,iShares Biotechnology ETF
+IHI,Medical devices,iShares U.S. Medical Devices ETF
+XPH,Pharmaceuticals,State Street SPDR S&P Pharmaceuticals ETF
+KBE,Banks,State Street SPDR S&P Bank ETF
+KRE,Regional banks,State Street SPDR S&P Regional Banking ETF
+KIE,Insurance,State Street SPDR S&P Insurance ETF
+IAI,Brokers and exchanges,iShares U.S. Broker-Dealers & Securities Exchanges ETF
+XHB,Homebuilders,State Street SPDR S&P Homebuilders ETF
+ITB,Home construction,iShares U.S. Home Construction ETF
+XRT,Retail,State Street SPDR S&P Retail ETF
+XOP,Oil and gas exploration,State Street SPDR S&P Oil & Gas Exploration & Production ETF
+OIH,Oil services,VanEck Oil Services ETF
+XME,Metals and mining,State Street SPDR S&P Metals & Mining ETF
+GDX,Gold miners,VanEck Gold Miners ETF
+SIL,Silver miners,Global X Silver Miners ETF
+COPX,Copper miners,Global X Copper Miners ETF
+URA,Uranium,Global X Uranium ETF
+TAN,Solar,Invesco Solar ETF
+LIT,Lithium and batteries,Global X Lithium & Battery Tech ETF
+JETS,Airlines,U.S. Global Jets ETF
+IYT,Transportation,iShares U.S. Transportation ETF
+ITA,Aerospace and defense,iShares U.S. Aerospace & Defense ETF
+PAVE,Infrastructure,Global X U.S. Infrastructure Development ETF
+PEJ,Leisure and entertainment,Invesco Dynamic Leisure and Entertainment ETF
+FDN,Internet,First Trust Dow Jones Internet Index Fund
