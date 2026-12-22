@@ -18,7 +18,9 @@ python -m pytest -q
 | Update times | `.github/workflows/update.yml` |
 | Look and behaviour of the page | `web/` |
 
-- `monitor/data.py` downloads, `calc.py` holds the shared maths, `market.py` the market tab, `stocks.py` ratings, buy points and scans.
+- `monitor/data.py` downloads, `calc.py` holds the shared maths and the race against SPY, `market.py` the market page, `stocks.py` ratings, buy points and scans.
+- Colour has one meaning on the page: pink is a rise or ahead of SPY, purple is a fall or behind it. Everything else is black, white or grey. The colours are at the top of `web/style.css`.
+- Leading is ahead of SPY since 3 months ago and still gaining over the last 10 days, weakening is ahead but slipping, improving is behind but catching up, lagging is behind and still falling back.
 - Yahoo limits how fast prices can be downloaded, so a build pauses and retries. During market hours a failed build is skipped and the last page stays up.
 - Volume during the day is scaled up by a rough curve of how much normally trades by that time.
 - The swing list has not been tested for profit. It is for finding charts, not for signals.

@@ -5,140 +5,97 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Market monitor</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=@@V@@">
 </head>
 <body>
-<header class="wrap top">
-  <div>
-    <h1>Market monitor</h1>
-    <p class="stamp" id="stamp">Loading prices</p>
-  </div>
+<aside class="rail" id="rail">
+  <p class="brand">Market monitor</p>
   <div class="find">
-    <input id="find" type="search" placeholder="Find a stock  ( / )" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="found" aria-label="Find a stock by ticker or name">
+    <input id="find" type="search" placeholder="Search stocks" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="found" aria-label="Search stocks by ticker or name">
+    <kbd aria-hidden="true">/</kbd>
     <ul id="found" role="listbox" aria-label="Matches" hidden></ul>
   </div>
-</header>
+  <nav id="nav" aria-label="Pages"></nav>
+  <p class="stamp" id="stamp">Loading prices</p>
+</aside>
 
-<div class="strip" id="strip" aria-label="Price ticker" role="region">
-  <div class="belt" id="belt"></div>
-  <button id="hold" class="hold" aria-pressed="false" aria-label="Pause the ticker"></button>
-</div>
+<main id="main">
+  <noscript><p>This page needs JavaScript to draw its charts and tables.</p></noscript>
 
-<nav><div class="wrap" role="tablist" aria-label="Market views" id="tabs"></div></nav>
-
-<main class="wrap" id="main">
-  <noscript><p class="block">This page needs JavaScript to draw its charts and tables.</p></noscript>
-
-  <section id="p-market" data-tab="Market environment">
-    <div class="hero">
-      <div><h2 id="verdict"></h2><p class="note" id="verdict-why"></p></div>
-      <dl class="facts" id="facts"></dl>
-    </div>
-    <div class="block">
-      <h3>Indexes against their moving averages</h3>
-      <p class="note">Select an index to chart it. The strip shows how many of the four averages each index was above, day by day.</p>
-      <div id="matrix"></div>
-    </div>
-    <div class="block">
-      <div class="head"><h3 id="ix-title"></h3><div class="seg" id="ix-range" role="group" aria-label="Chart range"></div></div>
-      <div class="lwc" id="ix-chart"></div>
-    </div>
-    <div class="block">
-      <h3>Institutional selling and rallies</h3>
-      <p class="note">A distribution day is a fall of 0.2% or more on higher volume than the day before. Five or six within 25 sessions is O'Neil's warning that big funds are selling.</p>
-      <div class="pair" id="selling"></div>
-    </div>
-    <div class="head loose"><h2>Breadth</h2><div class="seg" id="br-range" role="group" aria-label="Breadth range"></div></div>
-    <div class="block">
-      <h3 id="br-title"></h3>
-      <div class="legend" id="br-legend"></div><div class="chart" id="br-lines"></div>
-      <div class="pair gap"><div><h4>New 52-week highs minus new lows</h4><div class="chart" id="br-hl"></div></div>
-      <div><h4>Stocks up 4% or more minus down 4% or more</h4><div class="chart" id="br-four"></div></div></div>
-    </div>
-    <div class="block">
-      <h3 id="se-title"></h3>
-      <div class="legend" id="se-legend"></div><div class="chart" id="se-lines"></div>
-      <div class="pair gap"><div><h4>Daily change, 21 EMA</h4><div class="chart" id="se-c21"></div></div>
-      <div><h4>Daily change, 50 SMA</h4><div class="chart" id="se-c50"></div></div></div>
-      <details><summary>Show the numbers</summary><div class="scroll" id="br-table"></div></details>
+  <section id="v-home">
+    <header class="hero"><h1 id="h-verdict">Loading prices</h1><p id="h-why"></p></header>
+    <div class="tiles" id="h-tiles" role="group" aria-label="Choose an index to chart"></div>
+    <div class="cap"><h2 id="h-name"></h2><div class="seg" id="h-range" role="group" aria-label="Chart range"></div></div>
+    <div class="wide-chart" id="h-chart"></div>
+    <div class="two">
+      <div><div class="cap"><h2>Top swing stocks</h2><a href="#swing">See all</a></div><div id="h-swing"></div></div>
+      <div><div class="cap"><h2>Sectors against SPY, 3 months</h2><a href="#leading">Watch the race</a></div><div class="split" id="h-sectors"></div></div>
     </div>
   </section>
 
-  <section id="p-swing" data-tab="Top swing stocks" hidden>
-    <div class="intro"><h2>Top swing trading stocks</h2><p class="note" id="swing-note"></p></div>
-    <div class="block" id="t-swing"></div>
-    <details class="block"><summary>How this list is made</summary><div class="prose" id="swing-how"></div></details>
-  </section>
-
-  <section id="p-rotation" data-tab="Leading and lagging" hidden>
-    <div class="intro"><h2>Leading and lagging</h2><p class="note">Everything is measured against SPY. Further right is stronger than SPY, higher up is gaining on it. Most names travel clockwise: improving, leading, weakening, lagging.</p></div>
-    <div class="block">
-      <div class="head wrapline">
-        <div class="seg" id="ro-group" role="group" aria-label="What to show"></div>
-        <div class="play"><button id="ro-play" class="btn">Play</button><input id="ro-day" type="range" min="0" step="0.01" aria-label="Day shown"><output id="ro-date" for="ro-day"></output></div>
-      </div>
-      <div class="map" id="ro-map"></div>
+  <section id="v-market" hidden>
+    <header class="head"><div><h1>Market environment</h1><p id="m-verdict"></p></div><dl class="facts" id="m-facts"></dl></header>
+    <div id="m-table"></div>
+    <div class="two lead">
+      <div><div class="cap"><h2 id="m-name"></h2><div class="seg" id="m-range" role="group" aria-label="Chart range"></div></div><div class="lwc" id="m-chart"></div></div>
+      <div id="m-selling"></div>
     </div>
-    <p class="note under">The percentages show how far each RS line is from its own 50-day average.</p>
-    <div class="quads" id="ro-lists"></div>
-    <details class="block"><summary>How the four groups are decided</summary><div class="prose">
-      <p>The relative strength (RS) line is the price divided by SPY. Its distance from its own 50-day average says whether a name is stronger or weaker than SPY. The change in that distance over 10 trading days says whether it is gaining or losing ground.</p>
-      <p>A stock resting quietly in a base while the index bounces will often show as weakening. That is normal, so read it beside the chart.</p></div></details>
+    <div class="cap top"><h2>Share trading above their averages</h2><div class="seg" id="m-span" role="group" aria-label="Days shown"></div></div>
+    <div class="two"><div><h3 id="m-stocks"></h3><div id="m-b1"></div></div><div><h3 id="m-sectors"></h3><div id="m-b2"></div></div></div>
   </section>
 
-  <section id="p-sectors" data-tab="Sectors" hidden>
-    <div class="intro"><h2 id="sec-title"></h2><p class="note" id="sec-note"></p></div><div class="block sec" id="t-sectors"></div>
-    <div class="intro"><h2>Emerging sectors</h2><p class="note" id="em-note"></p></div><div class="block sec" id="t-emerging"></div>
-    <div class="intro"><h2>Strongest industry groups</h2><p class="note">Average RS rating of the S&amp;P 1500 and Nasdaq-100 stocks in each group. Select a group to see its stocks in the scanner.</p></div><div class="block sec" id="groups"></div>
+  <section id="v-swing" hidden>
+    <header class="head"><div><h1>Top swing stocks</h1><p id="s-note"></p></div></header>
+    <div id="t-swing"></div>
+    <details><summary>How this list is made</summary><div class="prose" id="s-how"></div></details>
   </section>
 
-  <section id="p-nasdaq-100" data-tab="Nasdaq-100 top 15" hidden>
-    <div class="intro"><h2>Strongest Nasdaq-100 stocks</h2><p class="note">Ranked by average 1 and 3-month performance against SPY. The RS score compares each stock with the rest of the Nasdaq-100.</p></div><div class="block" id="t-ndx"></div>
-  </section>
-  <section id="p-sp-500" data-tab="S&amp;P 500 top 15" hidden>
-    <div class="intro"><h2>Strongest S&amp;P 500 stocks</h2><p class="note">Ranked by average 1 and 3-month performance against SPY. The RS score compares each stock with the rest of the S&amp;P 500.</p></div><div class="block" id="t-sp500"></div>
+  <section id="v-leading" hidden>
+    <header class="head"><div><h1 id="r-title">Leading and lagging</h1><p id="r-note"></p></div><div class="seg" id="r-group" role="group" aria-label="Who is racing"></div></header>
+    <div class="player"><button id="r-play" aria-label="Play"></button><input id="r-day" type="range" min="0" step="0.01" aria-label="Day shown"><output id="r-date" for="r-day"></output></div>
+    <div class="race" id="r-race"></div>
+    <dl class="states" id="r-states"></dl>
   </section>
 
-  <section id="p-scanner" data-tab="Scanner" hidden>
-    <div class="intro"><h2>Scanner</h2><p class="note" id="scan-note"></p></div>
-    <div class="scans" id="scans" role="group" aria-label="Scan"></div>
+  <section id="v-sectors" hidden>
+    <header class="head"><div><h1>Sectors</h1><p id="x-note"></p></div></header>
+    <div class="two lead">
+      <div><div class="cap"><h2 id="x-top"></h2></div><div id="t-sectors"></div></div>
+      <div class="stack"><div><div class="cap"><h2>Emerging</h2></div><p class="sub">Biggest rises in rank outside the top 10, in 10 days.</p><div id="x-emerging" class="lines"></div></div>
+      <div><div class="cap top"><h2>Strongest industry groups</h2><button class="link" id="x-more"></button></div><p class="sub">By average RS rating. Select one to see its stocks.</p><div id="x-groups" class="lines"></div></div></div>
+    </div>
+  </section>
+
+  <section id="v-top" hidden>
+    <header class="head"><div><h1 id="l-title"></h1><p>Ranked by average 1 and 3-month performance against SPY.</p></div><div class="seg" id="l-index" role="group" aria-label="Index"></div></header>
+    <div id="t-top"></div>
+  </section>
+
+  <section id="v-scanner" hidden>
+    <header class="head"><div><h1>Scanner</h1><p id="f-note"></p></div></header>
+    <div class="pills" id="f-scans" role="group" aria-label="Scan"></div>
     <form class="filters" id="filters" onsubmit="return false">
-      <label>Ticker or name<input id="f-q" type="search" autocomplete="off"></label>
-      <label>Sector<select id="f-sector"></select></label>
-      <label>Against SPY<select id="f-state"><option value="">Any</option><option>Leading</option><option>Weakening</option><option>Lagging</option><option>Improving</option></select></label>
-      <label>RS rating from<input id="f-rs" type="number" min="1" max="99" inputmode="numeric" placeholder="1"></label>
-      <label>ADR% from<input id="f-adr" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></label>
-      <label>Price up to<input id="f-max" type="number" min="0" inputmode="decimal" placeholder="Any"></label>
-      <button type="button" class="btn" id="f-clear">Clear</button>
+      <input id="f-q" type="search" placeholder="Ticker or name" aria-label="Ticker or name" autocomplete="off">
+      <select id="f-sector" aria-label="Sector"></select>
+      <select id="f-state" aria-label="Against SPY"><option value="">Leading or lagging</option><option>Leading</option><option>Weakening</option><option>Improving</option><option>Lagging</option></select>
+      <input id="f-rs" type="number" min="1" max="99" inputmode="numeric" placeholder="RS rating from" aria-label="Lowest RS rating">
+      <input id="f-adr" type="number" min="0" step="0.5" inputmode="decimal" placeholder="ADR% from" aria-label="Lowest average daily range in percent">
+      <input id="f-max" type="number" min="0" inputmode="decimal" placeholder="Price up to" aria-label="Highest price">
+      <button type="button" id="f-clear">Clear</button>
     </form>
-    <div class="block" id="t-scanner"></div>
+    <div id="t-scanner"></div>
   </section>
 
-  <section id="p-watchlist" data-tab="Watchlist" hidden>
-    <div class="intro"><h2>Watchlist</h2><p class="note">Star a stock anywhere on the page, or add tickers here. The list is saved in this browser only.</p></div>
-    <form class="filters" id="add"><label class="grow">Add tickers<input id="add-t" placeholder="NVDA, PLTR, SHOP" autocomplete="off" spellcheck="false"></label><button class="btn">Add</button><p id="add-msg" role="status"></p></form>
-    <div class="block" id="t-watch"></div>
-    <div class="intro"><h2>Position size</h2><p class="note">Whole shares, from the money you are willing to lose if the stop is hit. Gaps and slippage can make a loss larger.</p></div>
-    <div class="block calc" id="calc-page"></div>
-  </section>
+  <footer id="foot"></footer>
 </main>
 
-<footer class="wrap" id="foot"></footer>
-
 <dialog id="card" aria-labelledby="c-name">
-  <div class="c-head">
-    <div class="c-title"><h2 id="c-name"></h2><p id="c-sub" class="note"></p></div>
-    <div class="c-tools"><button class="btn" id="c-star"></button><button class="btn" id="c-prev" aria-label="Previous stock">←</button><button class="btn" id="c-next" aria-label="Next stock">→</button><button class="btn" id="c-close">Close</button></div>
-  </div>
+  <header><div><h2 id="c-name"></h2><p id="c-sub"></p></div>
+    <div class="tools"><button id="c-prev" aria-label="Previous stock"></button><button id="c-next" aria-label="Next stock"></button><button id="c-close" aria-label="Close"></button></div></header>
   <div class="c-body">
-    <div class="c-main">
-      <div class="head wrapline"><div class="seg" id="c-frame" role="group" aria-label="Candles"></div><div class="seg" id="c-range" role="group" aria-label="Chart range"></div></div>
-      <div class="lwc tall" id="c-chart"></div>
-      <p class="hint">Scroll or pinch to zoom, drag to pan. The left and right arrow keys move through the list.</p>
-      <div id="c-why"></div>
-    </div>
-    <aside><div id="c-tags" class="tags"></div><dl id="c-stats" class="stats"></dl><h3>Position size</h3><div class="calc" id="calc-card"></div></aside>
+    <div><div class="cap"><div class="seg" id="c-frame" role="group" aria-label="Candles"></div><div class="seg" id="c-range" role="group" aria-label="Chart range"></div></div><div class="lwc tall" id="c-chart"></div></div>
+    <div class="c-side"><div id="c-tags" class="tags"></div><dl id="c-stats" class="stats"></dl><div id="c-why"></div></div>
   </div>
 </dialog>
 

@@ -55,17 +55,10 @@ def follow_through(close, low_price, volume):
     return {"state": "attempt", "day": len(rally), **base}
 
 
-def stock_breadth(px):
-    """How the scanned stocks are doing, per day."""
-    close, high, low = px["Close"], px["High"], px["Low"]
-    known = lambda flags, basis: flags.sum(axis=1) / basis.notna().sum(axis=1) * 100
-    out = pd.DataFrame({label: known(close > a, a) for label, a in calc.averages(close).items() if label != "10 EMA"})
-    prior = lambda frame, how: getattr(frame.shift().rolling(251, min_periods=200), how)()
-    out["highs"] = (high > prior(high, "max")).sum(axis=1)
-    out["lows"] = (low < prior(low, "min")).sum(axis=1)
-    change = close.pct_change(fill_method=None) * 100
-    out["up4"], out["down4"] = (change >= 4).sum(axis=1), (change <= -4).sum(axis=1)
-    out["advancing"], out["declining"] = (change > 0).sum(axis=1), (change < 0).sum(axis=1)
+def stock_breadth(close):
+    """% of the scanned stocks above their 21 EMA, 50 SMA and 200 SMA, per day."""
+    out = pd.DataFrame({k: (close > a).sum(axis=1) / a.notna().sum(axis=1) * 100
+                        for k, a in calc.averages(close).items() if k != "10 EMA"})
     return out.iloc[-s.HISTORY_DAYS:]
 
 

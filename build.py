@@ -90,23 +90,23 @@ def assemble(px, info, etfs, *, live, volume_final, share, earnings=lambda ticke
     now, was = calc.strength(funds, bench), calc.strength(funds, bench, ago=s.EMERGING_LOOKBACK)
     now["gain"], now["was"] = now.score - was.score, was["rank"]
     fund_avgs = calc.averages(funds)
-    x, y = calc.rotation(close, bench)
+    fund_states = calc.states(funds, bench)
     sector_rows = {t: {"t": t, "name": etfs[t]["name"], "fund": etfs[t]["fund"], "last": funds[t].iloc[-1],
                        "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100,
                        **{k: (funds[t].iloc[-1] / a[t].iloc[-1] - 1) * 100 for k, a in fund_avgs.items()},
                        **now.loc[t, ["m1", "m3", "score", "rank", "gain", "was"]].to_dict(),
-                       "state": calc.state(x[t].iloc[-1], y[t].iloc[-1]), "mini": mini(px, t)} for t in now.index}
+                       "state": fund_states[t], "mini": mini(px, t)} for t in now.index}
     rest = now.iloc[s.TOP_SECTORS:]
     rest = rest.assign(up=[sector_rows[t]["21 EMA"] > 0 for t in rest.index])
     emerging = rest[rest.gain > 0].sort_values(["up", "gain"], ascending=False).head(s.EMERGING)
 
-    # Lists, and the paths the rotation map can replay
+    # Lists, and the race against SPY that the leading and lagging page replays
     lists = {"swing": [{"t": t, **{k: r[k] for k in ("score", "status", "dist", "p_strength", "p_close", "p_tight", "p_volume", "p_group")},
                         "new": t not in swing_before.index} for t, r in swing.iterrows()],
              "ndx": top("ndx"), "sp500": top("sp500")}
     shortlist = list(dict.fromkeys(row["t"] for rows in lists.values() for row in rows))
-    days = close.index[-s.ROTATION_DAYS:]
-    paths = {t: [x[t][days], y[t][days]] for t in [*now.index, *shortlist] if x[t][days].notna().all() and y[t][days].notna().all()}
+    race = calc.race(close[[*now.index, *shortlist]], bench)
+    spy = (bench[race.index] / bench[race.index[0]] - 1) * 100
 
     # Market environment. Distribution days need final volume, so an unfinished day is left out.
     def selling(t):
@@ -115,7 +115,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, earnings=lambda ticke
         return {"t": t, "name": s.INDEXES[t], "days": market.distribution_days(c, v), "window": c.index[-s.DIST_WINDOW:],
                 "rally": market.follow_through(c, low.reindex(c.index), v), "through": c.index[-1]}
     vix = close[s.VIX].dropna() if s.VIX in close else None
-    breadth, sector_share = market.stock_breadth(members), market.sector_breadth(funds)
+    breadth, sector_share = market.stock_breadth(members["Close"]), market.sector_breadth(funds)
     hist = close.index[-s.HISTORY_DAYS:]
     env = {"dates": list(hist), "indexes": [market.index_row(t, close[t]) for t in s.INDEXES],
            "selling": [selling(t) for t in s.VOLUME_INDEXES],
@@ -130,12 +130,12 @@ def assemble(px, info, etfs, *, live, volume_final, share, earnings=lambda ticke
         "meta": {"through": close.index[-1], "built": f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "live": live,
                  "stocks": len(df), "wanted": len(info), "sectors": len(now), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
                  "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH",
-                                                     "MAX_TO_BUY", "EXTENDED_ADR", "BREAKOUT_VOLUME", "GAP_PCT", "GAP_VOLUME", "MOMENTUM_TOP")}},
+                                                     "MAX_TO_BUY", "EXTENDED_ADR", "BREAKOUT_VOLUME", "GAP_PCT", "GAP_VOLUME", "MOMENTUM_TOP", "TOP_STOCKS")}},
         "env": env, "lists": lists,
         "sectors": sector_rows, "top_sectors": list(now.index[:s.TOP_SECTORS]), "emerging": list(emerging.index),
         "groups": [{"name": g, **r[["n", "rs", "rank", "rank_was", "above50", "best", "sector"]].to_dict()}
                    for g, r in ranked_groups.head(s.TOP_GROUPS).iterrows()],
-        "rotation": {"dates": list(days), "paths": paths},
+        "race": {"dates": list(race.index), "spy": spy, "change": s.RACE_CHANGE, "paths": {t: race[t] for t in race}},
         "earnings": earnings(shortlist),
         "stocks": {"cols": STOCK_COLUMNS, "rows": df[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
         "charts": {"list": charted, "per_file": PER_FILE, "dates": list(close.index)},

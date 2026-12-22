@@ -48,18 +48,25 @@ def strength(close, bench, ago=0):
     return df.sort_values("avg", ascending=False)
 
 
-def rotation(close, bench):
-    """Where each ticker stands against SPY (x), and whether that is getting better or worse (y).
-    x: % gap between the RS line (price / SPY) and its own 50-day average.  y: change in x over 10 days."""
-    line = close.div(bench, axis=0)
-    x = ((line / line.rolling(s.ROTATION_BASE).mean() - 1) * 100).ewm(span=5, adjust=False).mean()
-    return x, x - x.shift(s.ROTATION_CHANGE)
+def race(close, bench):
+    """% points ahead of SPY (or behind it) on each day since a common start 3 months ago, when all were level.
+    The last row is the same figure as "3 months vs SPY"."""
+    c, b = close.iloc[-1 - s.RACE_DAYS:], bench.iloc[-1 - s.RACE_DAYS:]
+    return (c / c.iloc[0]).sub(b / b.iloc[0], axis=0) * 100
 
 
-def state(x, y):
-    if pd.isna(x) or pd.isna(y):
+def states(close, bench):
+    r = race(close, bench)
+    ahead, gained = r.iloc[-1], r.iloc[-1] - r.iloc[-1 - s.RACE_CHANGE]
+    return pd.Series([state(a, g) for a, g in zip(ahead, gained)], r.columns)
+
+
+def state(ahead, gained):
+    """Leading: ahead of SPY and pulling away. Weakening: ahead but slipping.
+    Improving: behind but catching up. Lagging: behind and falling further back."""
+    if pd.isna(ahead) or pd.isna(gained):
         return None
-    return ("Leading" if y >= 0 else "Weakening") if x >= 0 else ("Improving" if y >= 0 else "Lagging")
+    return ("Leading" if gained >= 0 else "Weakening") if ahead >= 0 else ("Improving" if gained >= 0 else "Lagging")
 
 
 VOLUME_CURVE = ([0, 0.077, 0.154, 0.231, 0.385, 0.538, 0.692, 0.846, 0.923, 1],

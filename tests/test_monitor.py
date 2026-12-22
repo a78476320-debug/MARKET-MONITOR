@@ -38,14 +38,17 @@ def test_states():
     assert [calc.state(*p) for p in ((1, 1), (1, -1), (-1, -1), (-1, 1), (np.nan, 1))] == ["Leading", "Weakening", "Lagging", "Improving", None]
 
 
-def test_rotation_leader_and_laggard():
+def test_race_starts_level_and_ends_at_the_3_month_figure():
     n = np.arange(300)
-    bench = pd.Series(100 * 1.0005 ** n, DAYS)
-    c = pd.DataFrame({"lead": 100 * 1.0005 ** n * (1 + np.where(n > 270, (n - 270) * .01, 0)),
-                      "lag": 100 * 1.0005 ** n * (1 - np.where(n > 270, (n - 270) * .01, 0))}, DAYS)
-    x, y = calc.rotation(c, bench)
-    assert calc.state(x["lead"].iloc[-1], y["lead"].iloc[-1]) == "Leading"
-    assert calc.state(x["lag"].iloc[-1], y["lag"].iloc[-1]) == "Lagging"
+    bench = pd.Series(100 * 1.001 ** n, DAYS)
+    late = lambda by: bench * (1 + np.where(n > 270, (n - 270) * by, 0))
+    c = pd.DataFrame({"lead": late(.01), "lag": late(-.01),
+                      "fade": bench * (1 + np.interp(n, [240, 280, 299], [0, .3, .1])),
+                      "turn": bench * (1 - np.interp(n, [240, 280, 299], [0, .3, .1]))}, DAYS)
+    r = calc.race(c, bench)
+    assert len(r) == s.RACE_DAYS + 1 and (r.iloc[0] == 0).all()
+    assert r.iloc[-1].to_dict() == pytest.approx(calc.strength(c, bench).m3.to_dict())
+    assert calc.states(c, bench).to_dict() == {"lead": "Leading", "lag": "Lagging", "fade": "Weakening", "turn": "Improving"}
 
 
 def test_volume_share_runs_from_zero_to_one():
@@ -99,9 +102,9 @@ def test_follow_through_day():
 
 
 def test_breadth_counts():
-    px = frame({"a": np.linspace(10, 20, 300), "b": np.linspace(20, 10, 300)})
-    b = market.stock_breadth(px).iloc[-1]
-    assert (b["50 SMA"], b["200 SMA"], b.highs, b.lows, b.advancing, b.declining) == (50, 50, 1, 1, 1, 1)
+    c = pd.DataFrame({"a": np.linspace(10, 20, 300), "b": np.linspace(20, 10, 300)}, DAYS)
+    b = market.stock_breadth(c)
+    assert b.iloc[-1].to_dict() == {"21 EMA": 50, "50 SMA": 50, "200 SMA": 50} and len(b) == s.HISTORY_DAYS
 
 
 # ---------- buy points and scans ----------

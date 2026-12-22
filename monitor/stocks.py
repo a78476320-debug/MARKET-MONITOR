@@ -68,9 +68,7 @@ def measure(px, bench, info, share=1.0, live=False):
     df["rising50"] = avgs["50 SMA"].iloc[-1] > avgs["50 SMA"].iloc[-11]
     df["stacked"] = avgs["50 SMA"].iloc[-1] > avgs["200 SMA"].iloc[-1]
     df["extended"] = df["50 SMA"] / adr
-    x, y = calc.rotation(close, bench)
-    df["x"], df["y"] = x.iloc[-1], y.iloc[-1]
-    df["state"] = [calc.state(a, b) for a, b in zip(df.x, df.y)]
+    df["state"] = calc.states(close, bench)
     line = close.div(bench, axis=0).iloc[-252:]
     df["rs_high"] = line.iloc[-1] >= line.max()
     for k in ("name", "sector", "group"):
@@ -125,8 +123,6 @@ def find_setups(row, h, l, c, o, rv):
         out["inside"] = 0
     if row.mom >= s.MOMENTUM_TOP and above50:
         out["momentum"] = 0
-    if h[-1] >= np.nanmax(h[-252:]):
-        out["high"] = 0
     return out
 
 

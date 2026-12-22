@@ -14,14 +14,13 @@ TOP_STOCKS = 15          # rows in the Nasdaq-100 and S&P 500 lists
 TOP_SECTORS = 10
 EMERGING = 5
 EMERGING_LOOKBACK = 10   # trading days
-TOP_GROUPS = 20
+TOP_GROUPS = 10
 GROUP_MIN_STOCKS = 3     # smaller industry groups are not ranked
 TOP_SWING = 20
 
 # Leading and lagging
-ROTATION_BASE = 50       # the RS line is compared with its own average over this many days
-ROTATION_CHANGE = 10     # and with where it stood this many days ago
-ROTATION_DAYS = 45       # days the map can replay
+RACE_DAYS = 63           # everyone starts level with SPY this many trading days ago (3 months)
+RACE_CHANGE = 10         # gaining or slipping is judged over the last this many days
 
 # Market environment
 HISTORY_DAYS = 60
