@@ -185,8 +185,7 @@ PAGE = r"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><title>Market monitor</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel=stylesheet>
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f8;--card:#fff;--ink:#132238;--mute:#5a687d;--line:#dde3eb;--up:#08755a;--dn:#b3263e;--s1:#257de0;--s2:#f47230;--s3:#6a4ce2}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1523;--card:#141f32;--ink:#e6ecf5;--mute:#9aa8bd;--line:#26344b;--up:#4fd1a5;--dn:#ff8095;--s1:#338ced;--s2:#e76624;--s3:#9887ef}}
+:root{color-scheme:dark;--bg:#000;--card:#000;--ink:#f2f2f2;--mute:#a3a3a3;--line:#2b2b2b;--up:#4fd1a5;--dn:#ff8095;--candle-up:#fff;--candle-dn:#808080;--s1:#338ced;--s2:#e76624;--s3:#9887ef}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "IBM Plex Sans Condensed",system-ui,sans-serif}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
@@ -194,13 +193,13 @@ header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:sp
 h1{margin:0;font-size:30px;line-height:1.1;font-weight:600}
 .stamp,.note,footer{color:var(--mute)}.stamp{margin:6px 0 0;font-size:14px}
 dl{display:flex;flex-wrap:wrap;gap:14px 32px;margin:0}dt{font-size:14px;color:var(--mute)}dd{margin:0;font-size:20px;font-weight:600}dd span{font-size:14px;font-weight:500}
-nav{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border:solid var(--line);border-width:1px 0}
 nav .wrap{display:flex;overflow-x:auto;scrollbar-width:none}
 nav button{font:inherit;font-weight:500;color:inherit;background:none;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;padding:10px 16px;opacity:.72;white-space:nowrap;cursor:pointer}
 nav button:first-child{margin-left:-16px}nav button:hover{opacity:1}nav button[aria-selected=true]{opacity:1;border-bottom-color:var(--s1)}
 nav button:focus-visible{outline-offset:-4px}:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 main.wrap{padding-top:24px;padding-bottom:24px}
-.block{background:var(--card);border-radius:8px;padding:22px 24px;margin-bottom:20px}
+.block{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:22px 24px;margin-bottom:20px}
 h2{margin:0;font-size:21px;font-weight:600;line-height:1.25}h3{margin:0 0 6px;font-size:15px;font-weight:500}.note{margin:4px 0 16px;max-width:110ch}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 thead th{font-size:14px;font-weight:500;color:var(--mute);white-space:nowrap;padding-top:0}
@@ -221,7 +220,7 @@ svg{display:block}svg text{fill:var(--mute);font-size:13px;font-family:inherit}s
 .emas{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin-bottom:6px}
 details{margin-top:16px}summary{cursor:pointer;color:var(--mute);width:max-content}.plain{margin-top:12px;max-width:640px}.plain tbody th{font-weight:400}
 #tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:5px;font-size:14px;line-height:1.4;white-space:pre;font-variant-numeric:tabular-nums}
-dialog{width:min(980px,calc(100vw - 24px));max-width:none;border:0;border-radius:10px;padding:20px 24px 24px;background:var(--card);color:var(--ink)}dialog::backdrop{background:#0009}
+dialog{width:min(980px,calc(100vw - 24px));max-width:none;border:1px solid #4d4d4d;border-radius:10px;padding:20px 24px 24px;background:var(--card);color:var(--ink)}dialog::backdrop{background:#000b}
 dialog form{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}dialog form button{font:inherit;font-weight:500;color:inherit;background:none;border:1px solid var(--line);border-radius:5px;padding:5px 14px;cursor:pointer}
 footer.wrap{font-size:14px;padding-bottom:36px}footer p{margin:0 0 4px;max-width:90ch}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}[hidden]{display:none!important}
@@ -273,7 +272,7 @@ function candles(d,from,n,x,y,bw){
   for(let i=from;i<n;i++){const o=d.o[i],h=d.h[i],l=d.l[i],c=d.c[i];if([o,h,l,c].includes(null))continue;
     const k=c>=o?'up':'dn',cx=x(i-from),a=y(Math.max(o,c)),b=Math.max(y(Math.min(o,c)),a+1);
     p[k][0]+=`M${cx.toFixed(1)} ${y(h).toFixed(1)}V${y(l).toFixed(1)}`;p[k][1]+=`M${(cx-bw/2).toFixed(1)} ${a.toFixed(1)}h${bw.toFixed(1)}V${b.toFixed(1)}h${(-bw).toFixed(1)}z`}
-  return Object.entries(p).map(([k,[w,b]])=>`<path d="${w}" stroke="var(--${k})"/><path d="${b}" fill="var(--${k})"/>`).join('');
+  return Object.entries(p).map(([k,[w,b]])=>`<path d="${w}" stroke="var(--candle-${k})"/><path d="${b}" fill="var(--candle-${k})"/>`).join('');
 }
 const span=(d,from,extra=[])=>{const v=[...d.h.slice(from),...d.l.slice(from),...d.c.slice(from),...extra].filter(z=>z!=null);return[Math.min(...v),Math.max(...v)]};
 
@@ -388,4 +387,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
