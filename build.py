@@ -1,4 +1,4 @@
-"""Builds the market monitor into site/.   pip install -r requirements.txt   then   python build.py
+"""Builds Market Portal into site/.   pip install -r requirements.txt   then   python build.py
 
   python build.py             always builds, and fails loudly if data is missing
   python build.py --intraday  builds only while the US market is open; a failed download keeps the last page

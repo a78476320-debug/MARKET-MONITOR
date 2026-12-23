@@ -1,4 +1,4 @@
-name: Update market monitor
+name: Update Market Portal
 on:
   schedule:                       # times are UTC, and GitHub can start a run late
     - cron: "7 14-20 * * 1-5"     # hourly while the US market is open; build.py skips the hours when it isn't

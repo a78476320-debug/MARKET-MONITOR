@@ -35,7 +35,7 @@ def members():
     """All stocks to scan, each with the lists it belongs to."""
     out = {}
     for key, page in LISTS.items():
-        r = requests.get(WIKI + page, headers={"User-Agent": "market-monitor/1.0"}, timeout=30)
+        r = requests.get(WIKI + page, headers={"User-Agent": "market-portal/1.0"}, timeout=30)
         r.raise_for_status()
         for t, info in parse_members(r.text).items():
             row = out.setdefault(t, {"name": "", "sector": "", "group": "", "lists": []})

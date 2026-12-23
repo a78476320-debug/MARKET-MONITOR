@@ -29,7 +29,7 @@ def percentile(series):
 
 
 def rs_rating(close):
-    """O'Neil-style rating: 12-month gain with the latest quarter counted twice, ranked 1 to 99.
+    """RS rating: 12-month gain with the latest quarter counted twice, ranked 1 to 99.
     A stock without a full year of prices is measured from its first day."""
     first = close.bfill().iloc[0]
     roc = lambda n: close.iloc[-1] / (close.iloc[-1 - n] if len(close) > n else first).fillna(first) - 1

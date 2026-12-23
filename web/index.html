@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
-<title>Market Monitor</title>
+<title>Market Portal</title>
 <!-- City lights: Light Every Night, World Bank (CC BY 4.0), measured by NOAA's satellites in four months between October 2023 and March 2025. Coastline: Natural Earth. Mountains: NASA. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-dasharray='.01 4.71'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,9 +13,9 @@
 <script>if (location.hash.length < 2 || location.hash === '#home') document.documentElement.className = 'home'</script>
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="earth" aria-hidden="true"></canvas><canvas id="words" aria-hidden="true"></canvas>
 <header id="top">
-  <a id="home" href="#home" aria-label="Market Monitor, front page"></a>
+  <a id="home" href="#home" aria-label="Market Portal, front page"></a>
   <div id="find">
     <label><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="5" r="3.9"/><path d="m8 8 3 3"/></svg><input id="q" type="search" placeholder="Search a stock" aria-label="Search a stock" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"></label>
     <ul id="hits" role="listbox" aria-label="Stocks" hidden></ul>
@@ -23,17 +23,16 @@
   <nav id="menu" aria-label="Pages">
     <button aria-expanded="false" aria-controls="pages" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><line x1="2" x2="20" y1="5.5" y2="5.5"/><line x1="2" x2="20" y1="11" y2="11"/><line x1="2" x2="20" y1="16.5" y2="16.5"/></svg></button>
     <div id="pages">
-      <a href="#environment" aria-labelledby="p1" aria-describedby="in1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 14.6C1.9 8.6 6.6 3 17 3c.4 9.4-4.6 15.4-11.8 11.6Z"/><path d="M2.8 17.5C5.3 12.7 8.3 9.8 12.3 7.8"/></svg><b id="p1">Market environment</b><span class="in" id="in1"><span><i>Nasdaq 100 and S&amp;P 500 chart</i><i>Above or below each average</i><i>Sectors against the SPY</i></span></span></a>
-      <a href="#setups" aria-labelledby="p2" aria-describedby="in2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b><span class="in" id="in2"><span><i>Top 10 swing stocks</i><i>O’Neil and Qullamaggie setups</i><i>Breakouts, pivots and pullbacks</i></span></span></a>
+      <a href="#environment" aria-labelledby="p1" aria-describedby="in1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 14.6C1.9 8.6 6.6 3 17 3c.4 9.4-4.6 15.4-11.8 11.6Z"/><path d="M2.8 17.5C5.3 12.7 8.3 9.8 12.3 7.8"/></svg><b id="p1">Market environment</b><span class="in" id="in1"><span><i>Bullish or bearish</i><i>Nasdaq 100 and S&amp;P 500 charts</i><i>Sectors against the SPY</i></span></span></a>
+      <a href="#setups" aria-labelledby="p2" aria-describedby="in2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b><span class="in" id="in2"><span><i>Top 10 swing stocks</i><i>Every Qullamaggie setup</i><i>Breakouts, pivots, momentum</i></span></span></a>
       <a href="#leading" aria-labelledby="p3" aria-describedby="in3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 16.5v-13M2.5 7 6 3.5 9.5 7M14 3.5v13M10.5 13l3.5 3.5 3.5-3.5"/></svg><b id="p3">Leading &amp; lagging</b><span class="in" id="in3"><span><i>Strongest and weakest sectors</i><i>Strongest and weakest stocks</i><i>All measured against the SPY</i></span></span></a>
     </div>
   </nav>
 </header>
 
 <section id="v-home" aria-label="Front page">
-  <h1 class="sr">Market Monitor</h1>
+  <h1 class="sr">Market Portal</h1>
   <p class="sr" id="today"></p>
-  <button id="globe" aria-label="Open Market Monitor"></button>
   <p id="note"><span class="asof"></span><span>City lights: World Bank, <a href="https://worldbank.github.io/OpenNightLights/wb-light-every-night-readme.html">Light Every Night</a> (CC BY 4.0)</span></p>
 </section>
 
@@ -41,7 +40,7 @@
   <noscript><p>This page needs JavaScript to draw its charts and tables.</p></noscript>
 
   <section id="v-environment" hidden>
-    <header class="head"><div><h1>Market environment</h1><p id="e-say">Loading prices</p></div></header>
+    <header class="head"><div><h1>Market environment&ensp;<span id="e-mood"></span></h1><p id="e-say">Loading prices</p></div></header>
     <div class="stage">
       <div id="e-indexes"></div>
       <div class="flow">
@@ -81,7 +80,7 @@
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script>const NOW = "@@NOW@@"</script>
-<script src="opening.js?v=@@V@@"></script>
+<script src="front.js?v=@@V@@"></script>
 <script src="app.js?v=@@V@@"></script>
 <script src="vendor/lightweight-charts.js?v=5.4.0" async id="lw"></script>
 </body>

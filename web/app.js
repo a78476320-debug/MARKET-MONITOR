@@ -50,7 +50,7 @@ function average(d, kind, n) {
 // ---------- small pieces ----------
 const icon = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const flash = s => { const was = seen.get(s.t); return was && was !== s.last ? 'fl' : '' };
-const tag = s => `<span class="tag ${{'Breaking out': 'hot', 'At buy point': 'warm'}[s] || ''}">${s}</span>`;
+const STATE = {'Breaking out': 'hot', 'At buy point': 'buy'}, tag = s => `<span class="tag ${STATE[s] || ''}">${s}</span>`;
 const buyGap = s => s.to_buy >= 0 ? `${s.to_buy.toFixed(1)}% away` : `${(-s.to_buy).toFixed(1)}% past`;
 function mini(m) {
   if (!m) return '';
@@ -67,9 +67,9 @@ function seg(el, names, now, pick) {
   el.onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('button', el).forEach(x => x.setAttribute('aria-pressed', x === b)); pick(b.textContent) };
 }
 const tip = $('#tip');
-function showTip(e, s) {
-  tip.textContent = s; tip.hidden = false; const w = tip.offsetWidth;
-  tip.style.left = Math.max(4, e.clientX + 14 + w > innerWidth ? e.clientX - w - 14 : e.clientX + 14) + 'px'; tip.style.top = Math.max(4, e.clientY - tip.offsetHeight - 10) + 'px';
+function showTip(e, el) {   // above what it explains, or below it if there is no room
+  tip.textContent = el.dataset.tip; tip.hidden = false; tip.style.left = 0; const {top, bottom} = el.getBoundingClientRect(), {offsetWidth: w, offsetHeight: h} = tip;
+  tip.style.left = clamp(e.clientX - w / 2, 4, Math.max(4, innerWidth - w - 4)) + 'px'; tip.style.top = (top - h - 8 >= 4 ? top - h - 8 : bottom + 8) + 'px';
 }
 let toasting; function toast(s) { const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toasting); toasting = setTimeout(() => t.hidden = true, 3200) }
 const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
@@ -77,11 +77,11 @@ const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + 
 // ---------- the front page ----------
 // A different greeting on every visit, to suit the time of day. Each has to fit on one line of a phone.
 const GREETINGS = {
-  morning: ['Coffee and Market Monitor time', 'Good morning, trader', 'Fresh coffee, fresh charts', 'Morning. What’s setting up?', 'First coffee, then the leaders', 'Early start, clear head'],
-  afternoon: ['Good afternoon, trader', 'Afternoon tea and Market Monitor', 'Time to check on the leaders', 'Back to the charts', 'Second coffee, second look', 'How is the tape today?'],
+  morning: ['Coffee and Market Portal time', 'Good morning, trader', 'Fresh coffee, fresh charts', 'Morning. What’s setting up?', 'First coffee, then the leaders', 'Early start, clear head'],
+  afternoon: ['Good afternoon, trader', 'Afternoon tea and Market Portal', 'Time to check on the leaders', 'Back to the charts', 'Second coffee, second look', 'How is the tape today?'],
   evening: ['Good evening, trader', 'Evening. Time to review the charts', 'Tomorrow’s setups start tonight', 'Dinner, then the charts', 'Homework time', 'A calm look at the day'],
-  night: ['Up late with the charts', 'Midnight oil and Market Monitor', 'One last look before bed', 'Quiet hours, good for study'],
-  weekend: ['Weekend homework time', 'Weekend coffee, weekly charts', 'Market’s closed. Time to study', 'Slow coffee and Market Monitor'],
+  night: ['Up late with the charts', 'Midnight oil and Market Portal', 'One last look before bed', 'Quiet hours, good for study'],
+  weekend: ['Weekend homework time', 'Weekend coffee, weekly charts', 'Market’s closed. Time to study', 'Slow coffee and Market Portal'],
 };
 let greeting = '';
 function greet() {
@@ -90,7 +90,7 @@ function greet() {
   greeting = list[n % list.length];
 }
 function front(m, moves) {
-  opening.tell(moves, greeting); stamp(m);
+  frontPage.tell(moves, greeting); stamp(m);
 }
 function stamp(m) {   // when the prices are from
   const built = new Date(m.built), clock = built.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), open = m.live && Date.now() < Date.parse(m.closes);
@@ -100,16 +100,21 @@ function stamp(m) {   // when the prices are from
 // ---------- market environment: the two indexes ----------
 // Three months of closes over the four averages. Pointing at a day shows where the index stood then.
 const SPAN = 64, panels = [];
+// An index is bullish above at least three of its four averages. The market has three signs, the two indexes and whether more than half of all stocks are above their 50 SMA, and goes with two of them.
+const bullish = above => above >= 3, mood = up => `<span class="${up ? 'up' : 'dn'}">${up ? 'Bullish' : 'Bearish'}</span>`;
 function environment() {
-  const X = P.market.indexes, over = X.filter(x => x.above === 4), four = 'all four of ' + (over.length === 1 ? 'its' : 'their') + ' averages';
-  $('#e-say').textContent = (over.length ? `${over.length === 1 ? `Only the ${over[0].name} is` : 'Both indexes are'} above ${four}.` : X.some(x => x.above) ? `Neither index is above ${four.replace('their', 'its')}.` : `Both indexes are below ${four}.`) + ` ${Math.round(P.market.breadth)}% of stocks are above their 50\u00a0SMA.`;
+  const X = P.market.indexes, half = Math.round(P.market.breadth), signs = [...X.map(x => bullish(x.above)), half > 50], up = signs.filter(Boolean).length >= 2, agree = signs.filter(s => s === up).length;
+  const stands = (n, its) => n === 4 ? `above all four of ${its} averages` : n ? `above ${n} of ${its} 4 averages` : `below all four of ${its} averages`, alike = X[0].above === X[1].above;
+  const why = [...alike ? ['both indexes are ' + stands(X[0].above, 'their')] : X.map(x => `the ${x.name} is ${stands(x.above, 'its')}`), `${half}% of stocks are above their 50\u00a0SMA`].filter((_, i, l) => (i === l.length - 1 ? signs[2] : signs[i]) === up);
+  $('#e-mood').innerHTML = mood(up); $('#e-mood').dataset.tip = 'Bullish when two of these three are true:\nthe Nasdaq 100 is above 3 or 4 of its averages\nthe S&P 500 is above 3 or 4 of its averages\nmore than half of all stocks are above their 50 SMA';
+  $('#e-say').textContent = `${agree === 3 ? 'All three' : 'Two of three'} signs are ${up ? 'bullish' : 'bearish'}: ${why.length > 1 ? why.slice(0, -1).join(', ') + ', and ' : ''}${why.at(-1)}.`;
   $('#e-indexes').innerHTML = P.market.indexes.map(x => {
     // Where a rally out of a 5% correction stands, and what that means.
     const r = x.rally, [story, more] = {falling: ['Still falling', 'No day has closed higher since the low of this correction.'],
       attempt: [`Day ${r.day} of a rally attempt`, `Counted from the low on ${r.low && day(r.low)}.\nA follow-through day, a strong rise on higher volume from day 4 on, would confirm it.`],
-      confirmed: r.lost ? ['Follow-through failed', `The ${r.date && day(r.date)} follow-through day was undercut later.`] : [`Follow-through ${r.date && day(r.date)}`, 'A strong rise on higher volume, which confirms the rally.']}[r.state] || [];
+      confirmed: r.lost ? ['Follow-through failed', `The ${r.date && day(r.date)} follow-through day was undercut later.`] : ['Rally confirmed', `By a follow-through day on ${r.date && day(r.date)}, a strong rise on higher volume.`]}[r.state] || [];
     const why = 'Falls of 0.2% or more on higher volume, in the last 25 sessions.\nFive or six is a warning that big funds are selling.' + (x.days.length ? '\n' + x.days.map(day).join(', ') : '');
-    return `<article class="ix"><header><div><h2><button data-open="${esc(x.t)}" aria-label="${esc(x.name)}, open the full chart">${esc(x.name)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9.5 2.5M4 2.5h5.5V8"/></svg></button></h2><p class="now"></p></div>
+    return `<article class="ix"><header><div><h2><button data-open="${esc(x.t)}" aria-label="${esc(x.name)}, open the full chart">${esc(x.name)}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9.5 2.5M4 2.5h5.5V8"/></svg></button><span class="mood"></span></h2><p class="now"></p></div>
       <div class="r"><b></b><span data-tip="${esc(why)}">${plural(x.days.length, 'distribution day')}</span>${story ? `<br><span data-tip="${esc(more)}">${story}</span>` : ''}</div></header><div class="line"></div>
       <ul class="avgs">${AVGS.map(k => `<li><i class="dot"></i>${k}<span></span></li>`).join('')}</ul></article>` }).join('');
   panels.length = 0; const built = P.meta.built;
@@ -120,19 +125,18 @@ function environment() {
 }
 function read(p, i) {   // the figures round a chart: for day i, or for now
   const q = i == null ? null : p.v[i], last = q ? q.close : p.x.last, move = q ? q.was && (q.close / q.was - 1) * 100 : p.x.day, gaps = AVGS.map(k => q ? q[k] && (q.close / q[k] - 1) * 100 : p.x.avgs.find(a => a.label === k).gap), n = gaps.filter(g => g > 0).length;
-  p.el.classList.toggle('then', !!q); $('.now', p.el).innerHTML = `${price(last)}<small>${pct(move, 2)}</small>`; $('.r b', p.el).textContent = q ? day(q.time) : n === 4 ? 'Above all four averages' : n ? `Above ${n} of 4 averages` : 'Below all four averages';
-  $$('.avgs li', p.el).forEach((li, j) => { li.classList.toggle('y', gaps[j] > 0); li.lastChild.innerHTML = gaps[j] == null ? 'n/a' : sign(gaps[j]) + '%'; li.setAttribute('aria-label', `${AVGS[j]}: ${gaps[j] > 0 ? 'above' : 'below'} by ${Math.abs(gaps[j]).toFixed(1)}%`) });
+  p.el.classList.toggle('then', !!q); $('.now', p.el).innerHTML = `${price(last)}<small>${pct(move, 2)}</small>`; $('.mood', p.el).innerHTML = mood(bullish(n)); $('.r b', p.el).textContent = q ? day(q.time) : n === 4 ? 'Above all four averages' : n ? `Above ${n} of 4 averages` : 'Below all four averages';
+  $$('.avgs li', p.el).forEach((li, j) => { li.classList.toggle('y', gaps[j] > 0); li.lastChild.innerHTML = pct(gaps[j]); li.setAttribute('aria-label', `${AVGS[j]}: ${gaps[j] > 0 ? 'above' : 'below'} by ${Math.abs(gaps[j]).toFixed(1)}%`) });
 }
 function plot(p) {
   const el = $('.line', p.el), W = el.clientWidth, H = el.clientHeight, v = p.v; if (!W || !v || p.box === W + 'x' + H) return; const first = !p.box; p.box = W + 'x' + H;
-  const R = 34, T = 8, B = 24, last = v.length - 1, core = v.flatMap(q => [q.close, q['10 EMA'], q['21 EMA'], q['50 SMA']]).filter(Boolean); let lo = Math.min(...core), hi = Math.max(...core); const span = hi - lo, far = v.map(q => q['200 SMA']).filter(Boolean);
+  const R = 34, T = 8, B = 6, last = v.length - 1, core = v.flatMap(q => [q.close, q['10 EMA'], q['21 EMA'], q['50 SMA']]).filter(Boolean); let lo = Math.min(...core), hi = Math.max(...core); const span = hi - lo, far = v.map(q => q['200 SMA']).filter(Boolean);
   if (far.length && Math.min(...far) > lo - span * .45 && Math.max(...far) < hi + span * .45) { lo = Math.min(lo, ...far); hi = Math.max(hi, ...far) }   // the 200-day joins in when it is near enough not to flatten the rest
   const x = i => 1 + i * (W - R - 1) / last, y = q => T + (hi - q) / (hi - lo || 1) * (H - T - B), draw = k => path(v.map((q, i) => q[k] == null ? null : [x(i), y(q[k])]).filter(Boolean)), id = 'k' + panels.indexOf(p);
   const ends = AVGS.map(k => ({k, y: y(v[last][k])})).filter(e => e.y > 0 && e.y < H - B + 4).sort((a, b) => a.y - b.y); for (let n = 0; n < 8; n++) for (let j = 1; j < ends.length; j++) { const over = 13 - (ends[j].y - ends[j - 1].y); if (over > 0) { ends[j].y += over / 2; ends[j - 1].y -= over / 2 } }
-  let dates = ''; const every = Math.ceil(last / 4); for (let i = Math.round(every / 2); i < last; i += every) dates += `<text x="${x(i)}" y="${H - 4}" text-anchor="middle">${day(v[i].time)}</text>`;
   el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(p.x.name)}, last ${last} trading days, with its four averages"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="${id}c"><rect y="-4" width="${W - R + 6}" height="${H - B + 8}"/></clipPath></defs>
     <g clip-path="url(#${id}c)" fill="none"><path class="fade" d="${draw('close')}V${H - B}H${x(0)}z" fill="url(#${id})"/>${AVGS.slice().reverse().map(k => `<path class="fade" d="${draw(k)}" stroke="var(${STYLE[k][0]})" stroke-width="${k === '10 EMA' ? .8 : 1.1}" stroke-dasharray="${STYLE[k][3]}" opacity=".72"/>`).join('')}<path class="${first ? 'draw' : ''}" pathLength="1" d="${draw('close')}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g>
-    ${dates}${ends.map(e => `<text class="fade" x="${W}" y="${e.y + 4}" text-anchor="end">${parseInt(e.k)}</text>`).join('')}<g class="at" visibility="hidden"><path stroke="#6e6e6e" d="M0 ${T - 6}V${H - B}"/><circle r="4" fill="#fff" stroke="#000" stroke-width="2"/></g></svg>`;
+    ${ends.map(e => `<text class="fade" x="${W}" y="${e.y + 4}" text-anchor="end">${parseInt(e.k)}</text>`).join('')}<g class="at" visibility="hidden"><path stroke="#6e6e6e" d="M0 ${T - 6}V${H - B}"/><circle r="4" fill="#fff" stroke="#000" stroke-width="2"/></g></svg>`;
   const at = $('.at', el), dot = $('circle', at);
   el.onpointermove = el.onpointerdown = e => { const i = clamp(Math.round((e.clientX - el.getBoundingClientRect().left - x(0)) / (x(1) - x(0))), 0, last); at.setAttribute('visibility', 'visible'); at.setAttribute('transform', `translate(${x(i)} 0)`); dot.setAttribute('cy', y(v[i].close)); read(p, i === last ? null : i) };
   el.onpointerleave = el.onpointercancel = () => { at.setAttribute('visibility', 'hidden'); read(p) }; el.onpointerup = e => { if (e.pointerType !== 'mouse') el.onpointerleave() };
@@ -145,7 +149,7 @@ function sectors() {
   const list = P.main.map(t => S.get(t)).sort((a, b) => b.m3 - a.m3), most = Math.max(1, ...list.map(s => Math.abs(s.m3))), lead = list.filter(s => s.m3 >= 0), lag = list.filter(s => s.m3 < 0);
   const row = (s, side) => `<button class="${side}" data-open="${s.t}" aria-label="${esc(s.name)}, ${sign(s.m3)}% against SPY over 3 months"><b>${esc(s.name)}</b><span class="v">${sign(s.m3)}%</span></button>`;
   $('#flow').innerHTML = `<canvas aria-hidden="true"></canvas><h3>Leading<span>SPY</span></h3>${lead.map(s => row(s, 'lead')).join('') || '<p class="empty">No sector is ahead of SPY.</p>'}<h3 class="lag">Lagging</h3>${lag.map(s => row(s, 'lag')).join('') || '<p class="empty">No sector is behind SPY.</p>'}`;
-  const els = $$('#flow button'); flow.rows = [...lead, ...lag].map((s, i) => ({el: els[i], dir: s.m3 >= 0 ? 1 : -1, part: Math.abs(s.m3) / most, dots: Array.from({length: Math.round(30 + 210 * Math.abs(s.m3) / most)}, () => ({p: Math.random(), lane: Math.random() * 2 - 1, r: .5 + 1.25 * Math.random() ** 2.5, v: .7 + .6 * Math.random()}))}));
+  const els = $$('#flow button'); flow.rows = [...lead, ...lag].map((s, i) => ({el: els[i], dir: s.m3 >= 0 ? 1 : -1, part: Math.abs(s.m3) / most, gold: 0, dots: Array.from({length: Math.round(30 + 210 * Math.abs(s.m3) / most)}, () => ({p: Math.random(), lane: Math.random() * 2 - 1, r: .5 + 1.25 * Math.random() ** 2.5, v: .7 + .6 * Math.random()}))}));
   flow.canvas = $('#flow canvas'); flow.box = ''; flow.clock = calm ? 9 : 0; if (page === 'environment') sizeFlow();
 }
 function sizeFlow() {
@@ -158,10 +162,10 @@ function sizeFlow() {
   paintFlow(0); runFlow();
 }
 function paintFlow(dt) {
-  const {g, W, H, rows} = flow, mid = Math.round(W / 2) - .5; if (!g) return; g.clearRect(0, 0, W, H); flow.clock += dt; const hot = rows.find(r => r.hot);
+  const {g, W, H, rows} = flow, mid = Math.round(W / 2) - .5; if (!g) return; g.clearRect(0, 0, W, H); flow.clock += dt; const hot = rows.find(r => r.hot), golds = ['--up', '--down'].map(v => css(v).match(/\w\w/g).map(h => parseInt(h, 16)));
   g.globalAlpha = .5; g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(mid, flow.top); g.lineTo(mid, flow.end); g.stroke();
   rows.forEach((r, i) => {
-    const u = clamp((flow.clock - i * .045) / 1.15, 0, 1), len = r.len * (1 - (1 - u) ** 4), dim = hot && hot !== r ? .25 : 1, pace = (16 + 26 * r.part) * (r === hot ? 1.8 : 1); if (len < .5) return; g.fillStyle = r.dir > 0 ? '#fff' : '#9a9a9a';
+    const u = clamp((flow.clock - i * .045) / 1.15, 0, 1), len = r.len * (1 - (1 - u) ** 4), dim = hot && hot !== r ? .25 : 1, pace = (16 + 26 * r.part) * (r === hot ? 1.8 : 1); if (len < .5) return; r.gold = calm ? +(r === hot) : clamp(r.gold + (r === hot ? dt : -dt) / .2, 0, 1); g.fillStyle = `rgb(${golds[r.dir > 0 ? 0 : 1].map(v => { const plain = r.dir > 0 ? 255 : 154; return Math.round(plain + (v - plain) * r.gold) })})`;
     for (const d of r.dots) {
       d.p += dt * pace * d.v / r.len; if (d.p >= 1) { d.p %= 1; d.lane = Math.random() * 2 - 1 }
       g.globalAlpha = dim * (.2 + .8 * d.p ** 1.4); g.beginPath(); g.arc(mid + r.dir * d.p * len, r.y + d.lane * r.high * (1 - d.p) ** .8, d.r, 0, 6.283); g.fill();
@@ -175,17 +179,14 @@ function runFlow() {
   flow.was = performance.now(); const step = now => { flow.frame = 0; if (page !== 'environment' || !flow.on) return; const dt = clamp((now - flow.was) / 1000, 0, .05); flow.was = now; paintFlow(dt); flow.frame = requestAnimationFrame(step) }; flow.frame = requestAnimationFrame(step);
 }
 new IntersectionObserver(([e]) => { flow.on = e.isIntersecting; runFlow() }).observe($('#flow'));
-$('#flow').addEventListener('pointerover', e => { const b = e.target.closest('button'); flow.rows.forEach(r => r.hot = r.el === b && e.pointerType === 'mouse') }); $('#flow').addEventListener('pointerleave', () => flow.rows.forEach(r => r.hot = false));
+const point = b => { flow.rows.forEach(r => r.hot = r.el === b); if (calm) paintFlow(0) };
+$('#flow').addEventListener('pointerover', e => point(e.pointerType === 'mouse' ? e.target.closest('button') : null)); $('#flow').addEventListener('pointerleave', () => point(null));
 
 // ---------- setups ----------
 const KINDS = [
   ['', [['swing', 'Top 10 swing stocks', () => 'Leaders in an uptrend, close to a buy point.']]],
-  ['O’Neil', [
-    ['base', 'Base breakouts', R => `Closed above a base of ${R.LONG_BASE / 5} weeks or more in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`],
-    ['pullback', 'Pullbacks', R => `Strong stocks that dipped to their 10 or 21 EMA today and are holding above it.`],
-    ['rsline', 'RS line highs', () => 'Price against SPY is at a 52-week high before the price itself is, an early sign of strength.']]],
   ['Qullamaggie', [
-    ['range', 'Breakouts', R => `Closed above a tight range or a short base in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`],
+    ['breakout', 'Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`],
     ['gap', 'Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`],
     ['momentum', 'Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`],
     ['inside', 'Inside days', () => 'Strong stocks whose whole range today sits inside yesterday’s, a sign of tightening.']]],
@@ -195,7 +196,7 @@ const COLS = {
   name: {h: 'Name', cls: 'nm', c: s => `<button data-open="${esc(s.t)}"><b>${esc(s.t)}</b>${esc(s.name)}</button>`},
   chart: {h: '40 days', cls: '', c: s => mini(P.minis[s.t])},
   price: {h: 'Price', k: 'day', cls: 'n', tip: 'Sorts by the change on the day', c: s => `<span class="${flash(s)}">${price(s.last)}</span><small>${pct(s.day)}</small>`},
-  buy: {h: 'Buy point', k: 'to_buy', asc: 1, cls: 'n', tip: 'Sorts by distance', c: s => s.buy == null ? none : `${price(s.buy)}<small>${buyGap(s)}</small>`},
+  buy: {h: 'Buy point', k: 'to_buy', asc: 1, cls: 'n', tip: 'Sorts by distance', c: s => s.buy == null ? none : price(s.buy) + (STATE[s.status] ? `<small class="far">${buyGap(s)}</small><small class="st ${STATE[s.status]}">${s.status}</small>` : `<small>${buyGap(s)}</small>`)},   // a phone has no room for the status, so there it takes the place of the distance
   status: {h: 'Status', cls: 'n xs', c: s => tag(s.status)},
   level: {h: 'Broke out at', k: 'over', cls: 'n', tip: 'Sorts by how far above it the price is now', c: s => `${price(s.level)}<small>${s.over.toFixed(1)}% above</small>`},
   gap: {h: 'Gap', k: 'gap', cls: 'n', c: s => pct(s.gap)},
@@ -214,8 +215,8 @@ function reports() {   // what the list of swing stocks says about earnings
     + (none.length ? ` Yahoo gave no earnings date for ${name(none, s => s.t)}, so check before you enter.` : '');
 }
 function setups(quiet) {
-  const [, title, note] = KIND.get(kind), swing = kind === 'swing', R = P.meta.rules, cols = ['name', 'chart', 'price', ...({swing: ['buy', 'status'], base: ['level', 'ago'], range: ['level', 'ago'], gap: ['gap', 'ago'], momentum: ['buy', 'm3']}[kind] || ['buy', 'rs'])];
-  $('#s-say').textContent = `${plural(P.swing.length, 'swing stock')} near a buy point, and every O’Neil and Qullamaggie setup among ${num(P.meta.stocks)} stocks.`;
+  const [, title, note] = KIND.get(kind), swing = kind === 'swing', R = P.meta.rules, cols = ['name', 'chart', 'price', ...({swing: ['buy', 'status'], breakout: ['level', 'ago'], gap: ['gap', 'ago'], momentum: ['buy', 'm3']}[kind] || ['buy', 'rs'])];
+  $('#s-say').textContent = `${plural(P.swing.length, 'swing stock')} near a buy point, and every Qullamaggie setup among ${num(P.meta.stocks)} stocks.`;
   $('#s-kinds').innerHTML = KINDS.map(([who, l]) => `<div>${who ? `<h2>${who}</h2>` : ''}${l.map(([k, n]) => `<button data-kind="${k}" aria-pressed="${k === kind}">${n}${k === 'swing' ? '' : `<small>${num(listOf(k).length)}</small>`}</button>`).join('')}</div>`).join('');
   $('#s-title').textContent = title; $('#s-note').textContent = note(R) + (swing ? reports() : ''); rules();
   const k = sort && COLS[sort].k, found = listOf(kind).map(r => { const s = {...S.get(r.t), ...r}; if (s.level) s.over = (s.last / s.level - 1) * 100; return s }); rows = k ? found.sort((a, b) => a[k] == null ? 1 : b[k] == null ? -1 : (a[k] - b[k]) * (asc ? 1 : -1)) : found; $('#s-copy').hidden = !rows.length;
@@ -226,7 +227,7 @@ function setups(quiet) {
 function rules() {
   const R = P.meta.rules, traded = `price of at least $${R.MIN_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`;
   $('#s-rules').innerHTML = kind === 'swing' ? `<p>${P.meta.passed} of ${num(P.meta.stocks)} stocks pass all of these today, and the ${P.swing.length} best are shown:</p><ul><li>RS rating of ${R.MIN_RS} or more, and a 1, 3 or 6-month gain in the top ${100 - R.MIN_MOMENTUM}%</li><li>Above its 50 and 200 SMA, with the 50 rising and above the 200, and holding near or above the 21 EMA</li><li>Within ${R.MAX_FROM_HIGH}% of its 52-week high, and less than ${R.EXTENDED_ADR} average daily ranges (ADRs) above the 50 SMA</li><li>ADR of at least ${R.MIN_ADR}%, ${traded}</li><li>No more than ${R.MAX_TO_BUY} ADRs below its buy point</li></ul><p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p><p>They are ordered by strength, closeness to the buy point, tightness, quiet volume and industry group. The list has not been tested for profit, so use it to find charts, not as signals.</p>`
-    : `<p>Every stock here has a ${traded}. ${{base: `Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA.`, range: `Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA. A range is tight if it held within 2 average daily ranges for 5 to 15 days.`, pullback: `Strong means an RS rating of ${R.MIN_RS} or more and a price above the 50 SMA.`, inside: `Strong means an RS rating of ${R.MIN_RS} or more and a price above the 21 EMA and 50 SMA.`, rsline: 'It must also be above its 50 SMA.'}[kind] || ''}</p><p>${['base', 'range', 'gap'].includes(kind) ? 'The newest come first, then the strongest.' : 'The strongest come first.'} These setups have not been tested for profit, so use them to find charts, not as signals.</p>`;
+    : `<p>Every stock here has a ${traded}. ${{breakout: `Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA. A range is tight if it held within 2 average daily ranges for 5 to 15 days.`, inside: `Strong means an RS rating of ${R.MIN_RS} or more and a price above the 21 EMA and 50 SMA.`}[kind] || ''}</p><p>${['breakout', 'gap'].includes(kind) ? 'The newest come first, then the strongest.' : 'The strongest come first.'} These setups have not been tested for profit, so use them to find charts, not as signals.</p>`;
 }
 
 // ---------- leading and lagging ----------
@@ -236,9 +237,9 @@ function leading() {
   const G = P.leaders[what.toLowerCase()], stock = what === 'Stocks', call = t => stock ? t : S.get(t).name, inside = n => /^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n;
   const does = (t, w) => stock || !/s$/.test(call(t)) ? w + 's' : w, [a, z] = [G.leading[0], G.lagging[0]];
   $('#l-say').textContent = `The strongest and weakest ${stock ? 'liquid stocks' : `of ${Object.keys(P.sectors).length} sector funds`} against SPY over 3 months. ${call(a)} ${does(a, 'lead')}, ${stock ? z : inside(call(z))} ${does(z, 'trail')}.`;
-  $('#l-sides').innerHTML = ['leading', 'lagging'].map(side => { const all = G[side].flatMap(t => P.paths[t]), lo = Math.min(0, ...all), hi = Math.max(0, ...all), y = v => 3 + (hi - v) / (hi - lo || 1) * 46, lead = side === 'leading', ink = lead ? '#fff' : '#9a9a9a';
+  $('#l-sides').innerHTML = ['leading', 'lagging'].map(side => { const all = G[side].flatMap(t => P.paths[t]), lo = Math.min(0, ...all), hi = Math.max(0, ...all), y = v => 3 + (hi - v) / (hi - lo || 1) * 46, lead = side === 'leading';
     return `<div class="${lead ? 'lead' : 'lag'}"><h2>${lead ? 'Leading' : 'Lagging'}</h2>` + G[side].map((t, i) => { const s = S.get(t), p = P.paths[t], line = path(p.map((v, j) => [j * 200 / (p.length - 1), y(v ?? 0)]));
-      return `<button data-open="${esc(t)}" style="--i:${i}"><span><b>${esc(stock ? t : s.name)}</b><small>${esc(stock ? s.name : t)}</small></span><svg class="wipe" viewBox="0 0 200 52" preserveAspectRatio="none" aria-hidden="true"><path d="${line}V${y(0)}H0z" fill="${ink}" opacity=".12"/><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="${ink}" stroke-width="1.75" fill="none" vector-effect="non-scaling-stroke"/></svg><span class="v">${pct(s.m3, Math.abs(s.m3) >= 100 ? 0 : 1)}</span></button>` }).join('') + '</div>' }).join('');
+      return `<button data-open="${esc(t)}" style="--i:${i}"><span><b>${esc(stock ? t : s.name)}</b><small>${esc(stock ? s.name : t)}</small></span><svg class="wipe" viewBox="0 0 200 52" preserveAspectRatio="none" aria-hidden="true"><path d="${line}V${y(0)}H0z" fill="currentColor" opacity=".12"/><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="currentColor" stroke-width="1.75" fill="none" vector-effect="non-scaling-stroke"/></svg><span class="v">${pct(s.m3, Math.abs(s.m3) >= 100 ? 0 : 1)}</span></button>` }).join('') + '</div>' }).join('');
 }
 
 // ---------- candle charts (TradingView Lightweight Charts) ----------
@@ -277,7 +278,7 @@ const candles = {
   },
   say(p) {
     const d = this.d, i = p?.time ? d.findIndex(z => z.time === p.time) : -1, b = d.at(i), prev = i < 0 ? d.at(-2) : d[i - 1];
-    this.read.innerHTML = `<span class="ohlc">${this.frame === 'Weekly' ? 'Week of ' : ''}${day(b.time)}&ensp;<span class="up">${price(b.close)}</span>&ensp;${prev ? pct((b.close / prev.close - 1) * 100) : ''}</span>`
+    this.read.innerHTML = `<span class="ohlc">${this.frame === 'Weekly' ? 'Week of ' : ''}${day(b.time)}&ensp;<b>${price(b.close)}</b>&ensp;${prev ? pct((b.close / prev.close - 1) * 100) : ''}</span>`
       + this.lines.map(l => `<button data-line="${l.name}" aria-pressed="${!off.has(l.name)}" title="Show or hide"><svg width="20" height="6"><path d="M0 3H20" stroke="var(${l.c})" stroke-width="${l.width}" stroke-dasharray="${l.dash}"/></svg>${l.name}</button>`).join('') + '<span class="mute">Lower line: price against SPY</span>';
   },
   zoom() { const n = Math.min(this.d.length, Math.ceil(RANGES[this.range] / (this.frame === 'Weekly' ? 5 : 1))); this.chart?.timeScale().setVisibleLogicalRange({from: this.d.length - n, to: this.d.length + 3}) },
@@ -291,7 +292,7 @@ seg($('#c-frame'), ['Daily', 'Weekly'], 'Daily', f => { candles.frame = f; candl
 function openCard(t, tickers) {
   const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const pick = P.swing.find(r => r.t === t), i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
   const hits = Object.entries(P.setups).flatMap(([k, l]) => l.filter(r => r.t === t).map(r => [k, r])), broke = hits.find(([, r]) => r.level)?.[1].level;
-  const tags = (pick ? tag(pick.status) : '') + hits.map(([k, r]) => tag({base: 'Base breakout', pullback: 'Pullback', rsline: 'RS line high', range: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader', inside: 'Inside day'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ` ${sign(r.gap)}%` : ''))).join('');
+  const tags = (pick ? tag(pick.status) : '') + hits.map(([k, r]) => tag({breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader', inside: 'Inside day'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
   $('#c-name').innerHTML = s.kind === 'index' ? esc(s.name) : `${esc(t)}<span>${esc(s.name)}</span>`;
   $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${s.group ? `<span>${esc(s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
   const small = (v, x) => `${v} <small>${x}</small>`, facts = s.kind === 'stock'
@@ -328,18 +329,18 @@ $('#card').onclose = () => { if ($('#card').open) return; card = null; candles.t
   b.onclick = () => set(!isOpen()); addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#menu')) set(false) }); list.onclick = e => { if (e.target.closest('a')) { set(false); b.focus({preventScroll: true}) } };
   addEventListener('keydown', e => { if (!isOpen()) return; if (e.key === 'Escape') { set(false); b.focus() } const items = [...list.children], i = items.indexOf(document.activeElement), by = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (by) { e.preventDefault(); items[i < 0 ? by > 0 ? 0 : items.length - 1 : (i + by + items.length) % items.length].focus() } });
 }
-$('#home').innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${[[8.6, 14, .95], [6.3, 11, .62]].map(([r, n, size]) => Array.from({length: n}, (_, i) => { const a = (i + (n === 11 ? .4 : 0)) / n * 6.283; return `<circle cx="${(11 + r * Math.cos(a)).toFixed(2)}" cy="${(11 + r * Math.sin(a)).toFixed(2)}" r="${(size * (.8 + .4 * ((i * 7) % 5) / 4)).toFixed(2)}"/>` }).join('')).join('')}</svg>`;   // the o of Monitor
+$('#home').innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${[[8.6, 14, .95], [6.3, 11, .62]].map(([r, n, size]) => Array.from({length: n}, (_, i) => { const a = (i + (n === 11 ? .4 : 0)) / n * 6.283; return `<circle cx="${(11 + r * Math.cos(a)).toFixed(2)}" cy="${(11 + r * Math.sin(a)).toFixed(2)}" r="${(size * (.8 + .4 * ((i * 7) % 5) / 4)).toFixed(2)}"/>` }).join('')).join('')}</svg>`;   // the o of Portal
 
 // ---------- which page is showing ----------
 const TITLES = {environment: 'Market environment', setups: 'Setups', leading: 'Leading & lagging'};
 const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', stocks: 'setups', swing: 'setups', top: 'setups', scanner: 'setups', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
 let page = null;
 function route() {
-  let h = location.hash.slice(1); h = OLD[h] || h; const next = h in TITLES ? h : 'home', first = page === null; if (next === page) return; page = next; tip.hidden = true;
-  document.documentElement.classList.toggle('home', page === 'home'); document.title = page === 'home' ? 'Market Monitor' : TITLES[page] + ', Market Monitor';
+  let h = location.hash.slice(1); h = OLD[h] || h; const next = h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
+  document.documentElement.classList.toggle('home', page === 'home'); document.title = page === 'home' ? 'Market Portal' : TITLES[page] + ', Market Portal';
   for (const id in TITLES) { $('#v-' + id).hidden = id !== page; const a = $(`#pages [href="#${id}"]`); id === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
   scrollTo(0, 0);
-  if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); opening.show(first).catch(e => { console.error(e); document.body.classList.add('bare') }) } else opening.hide();
+  if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
   if (P) visible();
 }
 addEventListener('hashchange', route);
@@ -357,7 +358,7 @@ document.addEventListener('click', async e => {
   $('#card').style.transformOrigin = `${e.clientX || innerWidth / 2}px ${e.clientY || innerHeight / 2}px`;
   openCard(open, b.closest('#s-table') ? rows.map(s => s.t) : box ? $$('[data-open]', box).map(x => x.dataset.open) : [open]);
 });
-document.addEventListener('pointerover', e => { const i = e.target.closest?.('[data-tip]'); if (i) showTip(e, i.dataset.tip); else tip.hidden = true });
+document.addEventListener('pointerover', e => { const i = e.target.closest?.('[data-tip]'); if (i) showTip(e, i); else tip.hidden = true });
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   if ($('#card').open) { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else return; e.preventDefault() }

@@ -135,9 +135,9 @@ def test_new_high_without_a_base_has_no_buy_point():
     assert stocks.buy_point(high, high * .97, high * .99, adr=1) is None
 
 
-# ---------- O'Neil and Qullamaggie setups ----------
+# ---------- Qullamaggie setups ----------
 
-LEADER = dict(traded=True, last=100.0, dollars=5e7, adr=4.0, rs=90, mom=90, rs_high=False, from_high=-3.0,
+LEADER = dict(traded=True, last=100.0, dollars=5e7, adr=4.0, rs=90, mom=90,
               **{"10 EMA": 6.0, "21 EMA": 8.0, "50 SMA": 12.0, "200 SMA": 30.0})
 
 
@@ -159,19 +159,21 @@ def breakout(days, after=()):
     return close, volume
 
 
-def test_breakout_from_a_long_base_is_oneils_and_from_a_short_one_qullamaggies():
-    for days, key in ((30, "base"), (14, "range")):
+def test_breakout_from_a_base_of_up_to_two_months():
+    for days in (14, 30, 42):
         close, volume = breakout(days)
-        assert find(close, volume=volume) == {key: {"ago": 0, "level": pytest.approx(101)}}
+        assert find(close, volume=volume) == {"breakout": {"ago": 0, "level": pytest.approx(101)}}
         assert find(close) == {}                              # no volume
         assert find(close, volume=volume, rs=60) == {}        # not a strong stock
         assert find(close, volume=volume, **{"50 SMA": -1.0}) == {}
         close, volume = breakout(days, after=[105, 103])
-        assert find(close, volume=volume) == {key: {"ago": 2, "level": pytest.approx(101)}}
+        assert find(close, volume=volume) == {"breakout": {"ago": 2, "level": pytest.approx(101)}}
         close, volume = breakout(days, after=[105, 100])      # fell back under it
-        assert key not in find(close, volume=volume)
+        assert "breakout" not in find(close, volume=volume)
         close, volume = breakout(days, after=[105, 106, 107])
-        assert key not in find(close, volume=volume)          # too long ago
+        assert "breakout" not in find(close, volume=volume)   # too long ago
+    close, volume = breakout(48)                              # a base this long is no Qullamaggie setup
+    assert find(close, volume=volume) == {}
 
 
 def test_episodic_pivot():
@@ -184,31 +186,29 @@ def test_episodic_pivot():
     assert "gap" not in find(close, start=start, volume=volume)
 
 
-def test_momentum_inside_day_pullback_and_rs_line():
+def test_momentum_and_inside_day():
     close = np.linspace(80, 100, 80)
     high, low = close + 1, close - 1
     assert find(close, high, low, mom=98) == {"momentum": {}}
-    assert find(close, high, low, rs_high=True) == {"rsline": {}}
-    assert find(close, high, low, rs_high=True, from_high=-.5) == {}      # the price is at its high too
+    assert find(close, high, low, mom=98, **{"50 SMA": -1.0}) == {}
     h, l = high.copy(), low.copy()
     h[-1], l[-1] = h[-2] - .1, l[-2] + .1
     assert find(close, h, l) == {"inside": {}}
-    assert find(close, h, l, rs=70) == {}
-    l[-1] = 95                                                # down to a 10 EMA at 95.2, and closed above it
-    assert find(close, h, l, **{"10 EMA": (100 / 95.2 - 1) * 100}) == {"pullback": {}}
-    assert find(close, h, l, **{"10 EMA": -1.0}) == {}        # closed under it
+    assert find(close, h, l, rs=70) == find(close, h, l, **{"21 EMA": -1.0}) == {}
+    l[-1] = l[-2] - .1                                        # went lower than yesterday
+    assert find(close, h, l) == {}
 
 
 @pytest.mark.parametrize("cheap", [{"last": 4.0}, {"dollars": 5e6}, {"traded": False}])
 def test_no_setups_in_stocks_that_barely_trade(cheap):
-    assert find(np.linspace(80, 100, 80), mom=99, rs_high=True, **cheap) == {}
+    assert find(np.linspace(80, 100, 80), mom=99, **cheap) == {}
 
 
 def test_setups_list_the_newest_first_then_the_strongest():
     df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "inside": {}}, {"inside": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
     lists = stocks.setup_lists(df)
     assert [r["t"] for r in lists["gap"]] == ["C", "A", "B"] and lists["gap"][1] == {"t": "A", "ago": 0, "gap": 9.0}
-    assert lists["inside"] == [{"t": "B"}, {"t": "C"}] and lists["base"] == []
+    assert lists["inside"] == [{"t": "B"}, {"t": "C"}] and lists["breakout"] == []
 
 
 # ---------- the whole page, on made-up prices ----------
@@ -240,7 +240,7 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
     assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
     listed = {r["t"] for r in page["swing"]} | {r["t"] for rows in page["setups"].values() for r in rows}
-    assert listed and listed == set(page["minis"]) and len(page["setups"]) == 7
+    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["breakout", "gap", "momentum", "inside"]
     monkeypatch.setattr(build, "SITE", tmp_path / "site")
     build.publish(page, charted, px)
     saved = json.loads((tmp_path / "site/data.json").read_text())
@@ -249,7 +249,7 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     now = json.loads(re.search(r"const NOW = (.*?)</script>", (tmp_path / "site/index.html").read_text()).group(1).rstrip("; \n"))
     assert now["built"] == saved["meta"]["built"] and now["live"] is live and now["closes"] == ("2026-12-24T18:00:00Z" if live else None)
     assert now["indexes"] == [[i["name"], i["day"]] for i in saved["market"]["indexes"]]
-    assert all((tmp_path / "site" / f).stat().st_size for f in ("globe.bin", "type.json", "opening.js", "app.js", "style.css"))
+    assert all((tmp_path / "site" / f).stat().st_size for f in ("globe.bin", "type.json", "front.js", "app.js", "style.css"))
     t = charted[-1]
     bars = json.loads((tmp_path / f"site/charts/{(len(charted) - 1) // build.PER_FILE}.json").read_text())[t]
     close = np.cumsum(bars["c"]) / 100
