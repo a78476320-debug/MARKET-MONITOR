@@ -15,7 +15,7 @@ python -m pytest -q
 | Swing rules, setups, averages, distribution and follow-through days | `monitor/settings.py` |
 | The 41 sector ETFs | `sectors.csv` |
 | How the swing score is weighted | `swing_list` in `monitor/stocks.py` |
-| What counts as bullish | `environment` in `web/app.js` |
+| What counts as bullish | `bullish` and `environment` in `web/app.js` |
 | Greetings on the front page | `GREETINGS` in `web/app.js` |
 | The three golds | `--up`, `--down` and `--buy` in `web/style.css` |
 | Update times | `.github/workflows/update.yml` |
