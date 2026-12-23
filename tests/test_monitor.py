@@ -373,9 +373,20 @@ def test_earnings_takes_the_next_date_and_gives_up_politely(monkeypatch):
         asked.append(t)
         return type("T", (), {"calendar": {"Earnings Date": [past, later, soon]} if t == "A" else {}})()
     monkeypatch.setattr(data.yf, "Ticker", ticker)
-    assert data.earnings(["A", "B"]) == {"A": soon.isoformat()}
+    assert data.earnings(["A", "B"]) == {"A": soon.isoformat()} and asked == ["A", "B", "B"]      # a miss gets a second chance
     asked.clear()
     assert data.earnings([f"X{i}" for i in range(40)]) == {} and len(asked) == 5
+
+
+def test_an_earnings_date_refused_at_first_is_asked_for_again(monkeypatch):
+    soon, asked = pd.Timestamp.now(tz="America/New_York").date() + dt.timedelta(days=9), []
+    def ticker(t):
+        asked.append(t)
+        if asked == ["A"]:
+            raise RuntimeError("HTTP Error 401: Invalid Crumb")
+        return type("T", (), {"calendar": {"Earnings Date": [soon]}})()
+    monkeypatch.setattr(data.yf, "Ticker", ticker)
+    assert data.earnings(["A", "B"]) == {"A": soon.isoformat(), "B": soon.isoformat()}
 
 
 def test_session_knows_half_days(monkeypatch):

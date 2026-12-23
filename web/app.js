@@ -207,9 +207,11 @@ const FEW = 10; let kind = 'swing', sort = null, asc = false, all = false, rows 
 const listOf = k => k === 'swing' ? P.swing : P.setups[k];
 const daysTo = d => d ? Math.round((at(d) - new Date().setHours(12, 0, 0, 0)) / 864e5) : null, SOON = 14;   // a report within two weeks can fall inside a swing trade
 function reports() {   // what the list of swing stocks says about earnings
-  if (!Object.keys(P.earnings).length) return ' Yahoo gave no earnings dates, so check them before you enter.';
-  const near = P.swing.map(r => S.get(r.t)).filter(s => s.earnings && daysTo(s.earnings) >= 0 && daysTo(s.earnings) <= SOON).sort((a, b) => a.earnings < b.earnings ? -1 : 1), names = near.map(s => `${s.t} (${day(s.earnings)})`), last = names.pop();
-  return !near.length ? '' : near.length > 3 ? ` ${near.length} of them report earnings within two weeks. Each chart gives the date.` : ` ${names.length ? names.join(', ') + ' and ' + last + ' report' : last + ' reports'} earnings within two weeks.`;
+  const all = P.swing.map(r => S.get(r.t)), none = all.filter(s => !s.earnings), near = all.filter(s => s.earnings && daysTo(s.earnings) >= 0 && daysTo(s.earnings) <= SOON).sort((a, b) => a.earnings < b.earnings ? -1 : 1);
+  const name = (l, f) => l.length > 3 ? l.length + ' of them' : l.map(f).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  if (none.length === all.length) return all.length ? ' Yahoo gave no earnings dates, so check them before you enter.' : '';
+  return (near.length ? ` ${name(near, s => `${s.t} (${day(s.earnings)})`)} ${near.length > 1 ? 'report' : 'reports'} earnings within two weeks.${near.length > 3 ? ' Each chart gives the date.' : ''}` : '')
+    + (none.length ? ` Yahoo gave no earnings date for ${name(none, s => s.t)}, so check before you enter.` : '');
 }
 function setups(quiet) {
   const [, title, note] = KIND.get(kind), swing = kind === 'swing', R = P.meta.rules, cols = ['name', 'chart', 'price', ...({swing: ['buy', 'status'], base: ['level', 'ago'], range: ['level', 'ago'], gap: ['gap', 'ago'], momentum: ['buy', 'm3']}[kind] || ['buy', 'rs'])];

@@ -146,18 +146,24 @@ def session(now=None, ticker="SPY"):
 
 def earnings(tickers):
     """Next earnings date per ticker, as ISO text. Yahoo often refuses this; whatever is missing is left out."""
-    out, misses = {}, 0
+    out, missed = {}, []
     today = pd.Timestamp.now(tz="America/New_York").date()
-    for t in tickers:
+
+    def ask(t):
         try:
             dates = [d for d in (yf.Ticker(t).calendar or {}).get("Earnings Date", []) if d >= today]
         except Exception:
             dates = []
         if dates:
-            out[t], misses = min(dates).isoformat(), 0
-        else:
-            misses += 1
-            if misses >= 5 and not out:
+            out[t] = min(dates).isoformat()
+        return bool(dates)
+
+    for t in tickers:
+        if not ask(t):
+            missed.append(t)
+            if len(missed) >= 5 and not out:
                 print("Yahoo is not giving earnings dates right now, so they are left out.")
-                break
+                return out
+    for t in missed:                   # Yahoo often refuses the first question and answers the same one later
+        ask(t)
     return out
