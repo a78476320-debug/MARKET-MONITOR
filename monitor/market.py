@@ -1,4 +1,4 @@
-"""The market page: indexes against their averages, institutional selling, and breadth."""
+"""The market environment: the two indexes against their averages, institutional selling, and breadth."""
 import pandas as pd
 
 from . import calc, settings as s
@@ -29,7 +29,8 @@ def distribution_days(close, volume):
 
 def follow_through(close, low_price, volume):
     """The state of the latest rally attempt after a 5% correction, within the last 60 sessions.
-    `lost` is the first later close below the follow-through day's low, which usually means it failed."""
+    A rally can have several follow-through days. This gives the first that still holds, or else the one that held longest:
+    `lost` is the first later close below that day's low."""
     c = close.iloc[-s.HISTORY_DAYS:]
     low = c.idxmin()
     peak = close[:low].iloc[-s.HISTORY_DAYS:].max()
@@ -44,16 +45,19 @@ def follow_through(close, low_price, volume):
         return {"state": "falling", **base}
     rally = after[ups[0]:]
     change = close.pct_change() * 100
+    found = None
     for day in rally.index[3:]:
         if change[day] >= s.FTD_GAIN and volume[day] > volume.shift()[day]:
             under = close[day:].index[close[day:] < low_price[day]]
-            return {"state": "confirmed", "date": day, "gain": change[day], "day": rally.index.get_loc(day) + 1,
+            this = {"state": "confirmed", "date": day, "gain": change[day], "day": rally.index.get_loc(day) + 1,
                     "lost": under[0] if len(under) else None, **base}
-    return {"state": "attempt", "day": len(rally), **base}
+            if not len(under):
+                return this
+            if not found or this["lost"] > found["lost"]:
+                found = this
+    return found or {"state": "attempt", "day": len(rally), **base}
 
 
-def stock_breadth(close):
-    """% of the scanned stocks above their 50 SMA and 200 SMA, per day."""
-    avgs = calc.averages(close)
-    return pd.DataFrame({k: (close > avgs[k]).sum(axis=1) / avgs[k].notna().sum(axis=1) * 100
-                         for k in ("50 SMA", "200 SMA")}).iloc[-s.HISTORY_DAYS:]
+def breadth(df):
+    """% of the scanned stocks above their 50 SMA. Stocks too new to have one don't count."""
+    return (df["50 SMA"].dropna() > 0).mean() * 100

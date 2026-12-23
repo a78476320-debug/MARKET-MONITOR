@@ -14,7 +14,7 @@ MINI_DAYS = 40
 PER_FILE = 15           # tickers per chart file
 LEVELS = "".join(chr(i) for i in range(35, 127) if chr(i) not in "\\<&")   # one character per price in the small charts
 
-STOCK_COLUMNS = ["t", "name", "group", "last", "day", "adr", "volx", "rs", "m3", "state", "buy", "to_buy"]
+STOCK_COLUMNS = ["t", "name", "group", "last", "day", "adr", "volx", "rs", "m3", "buy", "to_buy"]
 
 
 # ---------- encoding ----------
@@ -66,55 +66,50 @@ def write(path, obj):
 
 # ---------- the page's data ----------
 
-def assemble(px, info, etfs, *, live, volume_final, share, earnings=lambda tickers: {}):
+def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings=lambda tickers: {}):
     close = px["Close"]
     bench = close[s.BENCHMARK]
     group_of = lambda tickers: {k: v[[t for t in tickers if t in close.columns]] for k, v in px.items()}
     members = group_of(info)
-    df = stocks.measure(members, bench, info, share, live)
+    df = stocks.measure(members, bench, info, share, live).sort_values("dollars", ascending=False)   # the search offers the most traded first
     swing, passed = stocks.swing_list(df)
-    # The same list one day earlier, to mark what is new.
-    before = stocks.measure({k: v.iloc[:-1] for k, v in members.items()}, bench.iloc[:-1], info)
-    swing_before, _ = stocks.swing_list(before)
+    setups = stocks.setup_lists(df)
 
     funds = group_of(etfs)["Close"]
     fund_avgs = calc.averages(funds)
     fund_paths = calc.against(funds, bench)
     ahead = fund_paths.iloc[-1]
-    sectors = {t: {"t": t, "name": etfs[t]["name"], "last": funds[t].iloc[-1], "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100,
-                   "m3": ahead[t], "state": calc.state(ahead[t]),
+    sectors = {t: {"t": t, "name": etfs[t]["name"], "last": funds[t].iloc[-1], "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100, "m3": ahead[t],
                    **{k: (funds[t].iloc[-1] / a[t].iloc[-1] - 1) * 100 for k, a in fund_avgs.items()}} for t in funds}
 
-    top = lambda key: list(calc.strength(close[[t for t in df.index if key in info[t]["lists"]]], bench).index[:s.TOP_STOCKS])
-    lists = {"swing": [{"t": t, "status": r.status, "new": t not in swing_before.index} for t, r in swing.iterrows()],
-             "ndx": top("ndx"), "sp500": top("sp500")}
     liquid = df[df.traded & (df["last"] >= s.MIN_PRICE) & (df.dollars >= s.MIN_DOLLAR_VOLUME)]
     leaders = {"sectors": stocks.leaders(ahead), "stocks": stocks.leaders(liquid.m3)}
     extremes = [*leaders["stocks"]["leading"], *leaders["stocks"]["lagging"]]
-    shortlist = list(dict.fromkeys([*swing.index, *lists["ndx"], *lists["sp500"], *extremes]))
-    main = [t for t in funds if t.startswith("XL")]          # the 11 sectors of the S&P 500
-    drawn = dict.fromkeys([*main, *leaders["sectors"]["leading"], *leaders["sectors"]["lagging"]])
+    listed = list(dict.fromkeys([*swing.index, *(r["t"] for rows in setups.values() for r in rows)]))
+    shortlist = list(dict.fromkeys([*swing.index, *extremes]))   # earnings dates are asked for one stock at a time, so only for these
+    drawn = dict.fromkeys([*leaders["sectors"]["leading"], *leaders["sectors"]["lagging"]])
     paths = fund_paths[list(drawn)].join(calc.against(close[extremes], bench))
 
     # Distribution days need final volume, so an unfinished day is left out.
     def selling(t):
-        c, low, v = (px[k][t].dropna() if volume_final else px[k][t].iloc[:-1].dropna() for k in ("Close", "Low", "Volume"))
+        c, low, v = (d.dropna() if volume_final else d.iloc[:-1].dropna() for d in (close[t], px["Low"][t], px["Volume"][s.VOLUME_OF[t]]))
         v = v.reindex(c.index)
-        return {"t": t, "name": s.INDEXES[t], "days": market.distribution_days(c, v), "window": c.index[-s.DIST_WINDOW:],
-                "rally": market.follow_through(c, low.reindex(c.index), v), "through": c.index[-1]}
-    breadth = market.stock_breadth(members["Close"])
+        return {"days": market.distribution_days(c, v), "window": s.DIST_WINDOW, "rally": market.follow_through(c, low.reindex(c.index), v)}
 
-    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *shortlist, *df.index]))
+    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *listed, *shortlist, *df.index]))
+    utc = lambda t: f"{t:%Y-%m-%dT%H:%M:%SZ}"
     page = {
-        "meta": {"through": close.index[-1], "built": f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}", "live": live,
+        "meta": {"through": close.index[-1], "built": utc(dt.datetime.now(dt.timezone.utc)), "live": live,
+                 "closes": utc(closes.tz_convert("UTC")) if live else None,      # after this the page no longer says the market is open
                  "stocks": len(df), "wanted": len(info), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
-                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM",
-                                                     "MAX_FROM_HIGH", "MAX_TO_BUY", "EXTENDED_ADR")}},
-        "market": {"indexes": [market.index_row(t, close[t]) for t in s.INDEXES], "selling": [selling(t) for t in s.VOLUME_INDEXES],
-                   "breadth": {"dates": list(breadth.index), **{k: breadth[k].tolist() for k in breadth}}},
-        "lists": lists, "leaders": leaders, "main": main, "sectors": sectors,
-        "against": {"dates": list(paths.index), "paths": {t: paths[t] for t in paths}},
-        "minis": {t: mini(px, t) for t in shortlist},
+                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH", "MAX_TO_BUY",
+                                                     "EXTENDED_ADR", "BREAKOUT_VOLUME", "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT",
+                                                     "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP")}},
+        "market": {"indexes": [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], "breadth": market.breadth(df)},
+        "main": [t for t in funds if t.startswith("XL")],       # the 11 sectors of the S&P 500
+        "swing": [{"t": t, "status": r.status} for t, r in swing.iterrows()], "setups": setups,
+        "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
+        "minis": {t: mini(px, t) for t in listed},
         "earnings": earnings(shortlist),
         "stocks": {"cols": STOCK_COLUMNS, "rows": df.assign(t=df.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
         "charts": {"list": charted, "per_file": PER_FILE, "dates": list(close.index)},
@@ -127,7 +122,10 @@ def publish(page, charted, px):
     shutil.copytree(data.ROOT / "web", SITE)
     version = page["meta"]["built"]
     index = SITE / "index.html"
-    index.write_text(index.read_text(encoding="utf-8").replace("@@V@@", version.replace(":", "")), encoding="utf-8")
+    # The first screen needs only this much, so it is written into the page and doesn't wait for data.json.
+    now = {k: page["meta"][k] for k in ("built", "live", "closes", "through")} | {"indexes": [[i["name"], i["day"]] for i in page["market"]["indexes"]]}
+    text = index.read_text(encoding="utf-8").replace("@@V@@", version.replace(":", ""))
+    index.write_text(text.replace('"@@NOW@@"', json.dumps(plain(now))), encoding="utf-8")
     write(SITE / "data.json", page)
     write(SITE / "version.json", {"built": version})
     for i in range(0, len(charted), PER_FILE):
@@ -144,11 +142,12 @@ def main():
         return print("The US market is closed, so there is nothing to update.")
     try:
         info, etfs = data.members(), data.sectors()
-        tickers = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *etfs, *info]))
-        px = data.clean(data.download(tickers), tickers, [*s.INDEXES, s.BENCHMARK])
+        needed = list(dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values(), s.BENCHMARK]))
+        tickers = list(dict.fromkeys([*needed, *etfs, *info]))
+        px = data.clean(data.fill_gaps(data.download(tickers), needed), tickers, needed)
         today = px["Close"].index[-1].date() == now.date()
         live = bool(today and now < closes)
-        page, charted = assemble(px, info, etfs, live=live,
+        page, charted = assemble(px, info, etfs, live=live, closes=closes,
                                  volume_final=not today or now >= closes + pd.Timedelta(hours=1),
                                  share=calc.volume_share((now - opens) / (closes - opens)) if live else 1.0,
                                  earnings=data.earnings)

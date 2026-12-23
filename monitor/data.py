@@ -46,8 +46,10 @@ def members():
     return out
 
 
-def download(tickers, period="2y", fetch=yf.download, sleep=time.sleep):
-    """Daily bars as {field: DataFrame}. Split-adjusted but not dividend-adjusted, like a TradingView chart."""
+def download(tickers, fetch=yf.download, sleep=time.sleep, **span):
+    """Bars as {field: DataFrame}, two years of daily ones unless `span` says otherwise.
+    Split-adjusted but not dividend-adjusted, like a TradingView chart."""
+    span = span or {"period": "2y"}
     left, parts = list(tickers), []
     for wait in (0, *WAITS):
         if not left:
@@ -56,17 +58,56 @@ def download(tickers, period="2y", fetch=yf.download, sleep=time.sleep):
             print(f"Yahoo returned nothing for {len(left)} tickers. Trying them again in {wait}s.")
             sleep(wait)
         for i in range(0, len(left), BATCH):
-            raw = fetch(left[i:i + BATCH], period=period, auto_adjust=False, progress=False, threads=THREADS)
+            raw = fetch(left[i:i + BATCH], auto_adjust=False, progress=False, threads=THREADS, **span)
             if raw is None or raw.empty:
                 continue
             good = raw["Close"].columns[raw["Close"].notna().any()]
-            parts.append(raw.loc[:, [(f, t) for f in FIELDS for t in good]])
+            if len(good):
+                parts.append(raw.loc[:, [(f, t) for f in FIELDS for t in good]])
         have = {t for p in parts for t in p["Close"].columns}
-        left = [t for t in left if t not in have]
+        still = [t for t in left if t not in have]
+        if wait and still == left and len(left) < 0.02 * len(tickers):
+            break                      # a few that never come back have stopped trading; Yahoo's limit hits hundreds at once
+        left = still
     if not parts:
         raise RuntimeError("Yahoo returned no prices")
     raw = pd.concat(parts, axis=1).sort_index()
     return {f: raw[f] for f in FIELDS}
+
+
+def previous_close(ticker):
+    """The official close before Yahoo's latest session."""
+    t = yf.Ticker(ticker)
+    t.history(period="1d")
+    return t.history_metadata["chartPreviousClose"]
+
+
+def fill_gaps(px, exact, get=download, previous=previous_close, today=None):
+    """Now and then Yahoo has no daily bar for a whole session, and every move would then be measured from the day before it.
+    Such a day is put together from its hourly bars, whose last price is within about 0.03% of the official close. They miss
+    the volume of the opening and closing auctions, so that is scaled up by how much they missed on the days around it.
+    The tickers in `exact` get the official one if the lost day is the latest but one."""
+    ny = "America/New_York"
+    today = today or pd.Timestamp.now(tz=ny).normalize().tz_localize(None)
+    dates = lambda raw: raw.index.tz_convert(ny).normalize().tz_localize(None)
+    have = px["Close"][s.BENCHMARK].dropna().index
+    lost = [d for d in sorted(set(dates(get([s.BENCHMARK], period="1mo", interval="1h")["Close"]))) if d < today and d not in have]
+    if not lost:
+        return px
+    print(f"Yahoo has no daily bars for {', '.join(f'{d:%d %B}' for d in lost)}, so hourly ones are used.")
+    hours = get(list(px["Close"].columns), start=lost[0] - pd.Timedelta(days=7), end=lost[-1] + pd.Timedelta(days=1), interval="1h")
+    how = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    built = {f: hours[f].groupby(dates(hours[f])).agg(how[f]).reindex(columns=px[f].columns) for f in FIELDS}
+    days = {f: built[f].reindex(lost) for f in FIELDS}
+    missed = (px["Volume"].reindex(built["Volume"].index) / built["Volume"].where(built["Volume"] > 0))[lambda v: v.index < today].median()
+    days["Volume"] = days["Volume"] * missed.clip(1, 3).fillna(1)
+    if days["Close"][s.BENCHMARK].isna().any():
+        raise RuntimeError("Yahoo has no prices for one of the last sessions")
+    days["Volume"][[t for t in px["Volume"] if t.startswith("^")]] = float("nan")       # hourly index volume is less than half the real figure
+    if len(have) and lost[-1] < have[-1] and not any(lost[-1] < d < have[-1] for d in have):
+        for t in exact:
+            days["Close"].loc[lost[-1], t] = previous(t)
+    return {f: pd.concat([px[f].drop(index=lost, errors="ignore"), days[f]]).sort_index() for f in FIELDS}
 
 
 def clean(px, tickers, required):

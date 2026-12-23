@@ -1,4 +1,4 @@
-import datetime as dt, json, sys, pathlib
+import datetime as dt, json, pathlib, re, sys
 import numpy as np, pandas as pd, pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import build
@@ -35,20 +35,20 @@ def test_rs_rating_orders_stocks_and_accepts_recent_listings():
 
 
 def test_leading_and_lagging():
-    assert [calc.state(v) for v in (1, 0, -1, np.nan)] == ["Leading", "Leading", "Lagging", None]
     n = np.arange(300)
     bench = pd.Series(100 * 1.001 ** n, DAYS)
     c = pd.DataFrame({k: bench * (1 + np.interp(n, [236, 299], [0, v])) for k, v in {"up": .3, "flat": 0, "down": -.3}.items()}, DAYS)
     a = calc.against(c, bench)
     assert len(a) == s.COMPARE_DAYS + 1 and (a.iloc[0] == 0).all()                    # all level at the start
     assert a.iloc[-1].to_dict() == pytest.approx((calc.gain(c, 63) - calc.gain(bench, 63)).to_dict())
-    assert calc.strength(c, bench).index.tolist() == ["up", "flat", "down"]
     many = pd.Series({**{f"s{i}": i for i in range(12)}, "new": np.nan})
     assert stocks.leaders(many) == {"leading": ["s11", "s10", "s9", "s8", "s7"], "lagging": ["s0", "s1", "s2", "s3", "s4"]}
 
 
-def test_volume_share_runs_from_zero_to_one():
-    assert calc.volume_share(0) == 0 and calc.volume_share(1) == 1 and 0.4 < calc.volume_share(0.5) < 0.6
+def test_volume_share_grows_through_the_session():
+    share = [calc.volume_share(x) for x in np.linspace(0, 1, 40)]
+    assert share[0] == 0 and all(np.diff(share) > 0)
+    assert 0.25 < calc.volume_share(0.5) < 0.35 and share[-1] < 0.8      # Yahoo's live count never gets to the full figure
 
 
 # ---------- market environment ----------
@@ -89,18 +89,22 @@ def test_follow_through_day():
     c, v, d = rally(0.02)
     f = market.follow_through(c, c * .995, v)
     assert (f["state"], f["date"], f["day"], f["lost"]) == ("confirmed", d[95], 4, None)
+    c.iloc[100:105], v.iloc[100] = c.iloc[99] * 1.02, 2.0                       # another strong day that then fails
+    assert market.follow_through(c, c * .995, v)["date"] == d[95]              # doesn't replace one that holds
     c.iloc[110:] = 89.2      # back under the follow-through day's low, but above the rally low
-    assert market.follow_through(c, c * .995, v)["lost"] == d[110]
+    f = market.follow_through(c, c * .995, v)
+    assert (f["date"], f["lost"]) == (d[95], d[110])     # and is still the one to name, as it held longest
+    c.iloc[115:], v.iloc[115] = 91.0, 2.0     # a second one, which holds, counts instead
+    f = market.follow_through(c, c * .995, v)
+    assert (f["date"], f["lost"]) == (d[115], None)
     assert market.follow_through(*[(c, c, v) for c, v, _ in [rally(0.005)]][0])["state"] == "attempt"      # too small
     assert market.follow_through(*[(c, c, v) for c, v, _ in [rally(0.02, 1.0)]][0])["state"] == "attempt"  # no volume
     flat = pd.Series(100.0, d)
     assert market.follow_through(flat, flat, flat)["state"] == "none"
 
 
-def test_breadth_counts():
-    c = pd.DataFrame({"a": np.linspace(10, 20, 300), "b": np.linspace(20, 10, 300)}, DAYS)
-    b = market.stock_breadth(c)
-    assert b.iloc[-1].to_dict() == {"50 SMA": 50, "200 SMA": 50} and len(b) == s.HISTORY_DAYS
+def test_breadth_ignores_stocks_too_new_to_judge():
+    assert market.breadth(pd.DataFrame({"50 SMA": [3.0, -1.0, 2.0, np.nan]})) == pytest.approx(200 / 3)
 
 
 # ---------- buy points ----------
@@ -131,6 +135,82 @@ def test_new_high_without_a_base_has_no_buy_point():
     assert stocks.buy_point(high, high * .97, high * .99, adr=1) is None
 
 
+# ---------- O'Neil and Qullamaggie setups ----------
+
+LEADER = dict(traded=True, last=100.0, dollars=5e7, adr=4.0, rs=90, mom=90, rs_high=False, from_high=-3.0,
+              **{"10 EMA": 6.0, "21 EMA": 8.0, "50 SMA": 12.0, "200 SMA": 30.0})
+
+
+def find(close, high=None, low=None, start=None, volume=None, **row):
+    """Setups of a leader with these prices. Unless told otherwise each day opens at the last close, on usual volume."""
+    close = np.asarray(close, float)
+    high, low = close * 1.01 if high is None else high, close * .99 if low is None else low
+    start = np.r_[close[0], close[:-1]] if start is None else start
+    row = pd.Series({**LEADER, "last": close[-1], **row}, dtype=object)
+    return stocks.find_setups(row, high, low, close, start, np.ones(len(close)) if volume is None else volume)
+
+
+def breakout(days, after=()):
+    """Up to 100, a dip and recovery that take `days`, then a close at 104 on twice the usual volume."""
+    dip = np.interp(np.arange(1, days), [0, days - 4, days], [99, 75, 99])      # recovers too fast to be a tight range
+    close = np.r_[np.linspace(50, 100, 60), dip, 104, after]
+    volume = np.ones(len(close))
+    volume[60 + days - 1] = 2
+    return close, volume
+
+
+def test_breakout_from_a_long_base_is_oneils_and_from_a_short_one_qullamaggies():
+    for days, key in ((30, "base"), (14, "range")):
+        close, volume = breakout(days)
+        assert find(close, volume=volume) == {key: {"ago": 0, "level": pytest.approx(101)}}
+        assert find(close) == {}                              # no volume
+        assert find(close, volume=volume, rs=60) == {}        # not a strong stock
+        assert find(close, volume=volume, **{"50 SMA": -1.0}) == {}
+        close, volume = breakout(days, after=[105, 103])
+        assert find(close, volume=volume) == {key: {"ago": 2, "level": pytest.approx(101)}}
+        close, volume = breakout(days, after=[105, 100])      # fell back under it
+        assert key not in find(close, volume=volume)
+        close, volume = breakout(days, after=[105, 106, 107])
+        assert key not in find(close, volume=volume)          # too long ago
+
+
+def test_episodic_pivot():
+    close = np.r_[np.full(80, 50.0), 56, 57]
+    start = np.r_[np.full(80, 50.0), 55, 56]
+    volume = np.r_[np.ones(80), 3, 1]
+    assert find(close, start=start, volume=volume, rs=40)["gap"] == {"ago": 1, "gap": pytest.approx(10)}
+    assert "gap" not in find(close, start=start, volume=np.ones(82))
+    close[-1] = 54                                            # under the low of the gap day
+    assert "gap" not in find(close, start=start, volume=volume)
+
+
+def test_momentum_inside_day_pullback_and_rs_line():
+    close = np.linspace(80, 100, 80)
+    high, low = close + 1, close - 1
+    assert find(close, high, low, mom=98) == {"momentum": {}}
+    assert find(close, high, low, rs_high=True) == {"rsline": {}}
+    assert find(close, high, low, rs_high=True, from_high=-.5) == {}      # the price is at its high too
+    h, l = high.copy(), low.copy()
+    h[-1], l[-1] = h[-2] - .1, l[-2] + .1
+    assert find(close, h, l) == {"inside": {}}
+    assert find(close, h, l, rs=70) == {}
+    l[-1] = 95                                                # down to a 10 EMA at 95.2, and closed above it
+    assert find(close, h, l, **{"10 EMA": (100 / 95.2 - 1) * 100}) == {"pullback": {}}
+    assert find(close, h, l, **{"10 EMA": -1.0}) == {}        # closed under it
+
+
+@pytest.mark.parametrize("cheap", [{"last": 4.0}, {"dollars": 5e6}, {"traded": False}])
+def test_no_setups_in_stocks_that_barely_trade(cheap):
+    assert find(np.linspace(80, 100, 80), mom=99, rs_high=True, **cheap) == {}
+
+
+def test_setups_list_the_newest_first_then_the_strongest():
+    df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "inside": {}}, {"inside": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
+    lists = stocks.setup_lists(df)
+    assert [r["t"] for r in lists["gap"]] == ["C", "A", "B"] and lists["gap"][1] == {"t": "A", "ago": 0, "gap": 9.0}
+    assert lists["inside"] == [{"t": "B"}, {"t": "C"}] and lists["base"] == []
+
+
 # ---------- the whole page, on made-up prices ----------
 
 @pytest.fixture(scope="module")
@@ -138,9 +218,11 @@ def world():
     rng = np.random.default_rng(4)
     names = [f"S{i}" for i in range(60)]
     etfs = {f"{'XL' if i < 11 else 'E'}{i}": {"name": f"Sector {i}", "fund": ""} for i in range(20)}
-    all_t = [*names, *etfs, *s.INDEXES, s.BENCHMARK]
+    all_t = [*names, *etfs, *dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values()]), s.BENCHMARK]
     drift = {t: 0.0005 + (i % 6) * .0008 if t in names else .0004 for i, t in enumerate(all_t)}
     px = frame({t: 50 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02)
+    px["Volume"] = px["Volume"] * rng.uniform(.8, 1.2, px["Volume"].shape)
+    px["Volume"]["^NDX"] = 0.0          # late, as it is on Yahoo on the day itself
     info = {t: {"name": t + " <b>&", "group": f"G{i % 8}", "lists": ["ndx", "sp500"]} for i, t in enumerate(names)}
     return px, info, etfs
 
@@ -148,18 +230,26 @@ def world():
 @pytest.mark.parametrize("live", [False, True])
 def test_page_builds(world, live, tmp_path, monkeypatch):
     px, info, etfs = world
-    page, charted = build.assemble(px, info, etfs, live=live, volume_final=not live, share=.5 if live else 1,
+    closes = pd.Timestamp("2026-12-24 13:00", tz="America/New_York")
+    page, charted = build.assemble(px, info, etfs, live=live, volume_final=not live, share=.5 if live else 1, closes=closes,
                                    earnings=lambda ts: {ts[0]: "2026-01-20"})
-    assert len(page["lists"]["ndx"]) == len(page["lists"]["sp500"]) == 15
-    assert len(page["market"]["indexes"]) == 5 and len(page["main"]) == 11 and set(page["main"]) <= set(page["against"]["paths"])
-    assert page["market"]["selling"][0]["through"] == px["Close"].index[-2 if live else -1]
+    assert [i["name"] for i in page["market"]["indexes"]] == ["Nasdaq 100", "S&P 500"] and 0 < page["market"]["breadth"] <= 100
+    done = slice(None, -1 if live else None)      # an unfinished day can't be a distribution day yet
+    assert page["market"]["indexes"][0]["days"] == market.distribution_days(px["Close"]["^NDX"][done], px["Volume"]["^IXIC"][done]) != []
+    assert len(page["main"]) == 11 and set(page["main"]) <= set(page["sectors"])
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
-    assert len(sides) == 20 and set(sides) <= set(page["against"]["paths"])
-    assert {r["t"] for r in page["lists"]["swing"]} | set(page["lists"]["ndx"]) <= set(page["minis"])
+    assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
+    listed = {r["t"] for r in page["swing"]} | {r["t"] for rows in page["setups"].values() for r in rows}
+    assert listed and listed == set(page["minis"]) and len(page["setups"]) == 7
     monkeypatch.setattr(build, "SITE", tmp_path / "site")
     build.publish(page, charted, px)
     saved = json.loads((tmp_path / "site/data.json").read_text())
     assert len(saved["stocks"]["rows"][0]) == len(saved["stocks"]["cols"])
+    # The first screen's figures are written into the page itself.
+    now = json.loads(re.search(r"const NOW = (.*?)</script>", (tmp_path / "site/index.html").read_text()).group(1).rstrip("; \n"))
+    assert now["built"] == saved["meta"]["built"] and now["live"] is live and now["closes"] == ("2026-12-24T18:00:00Z" if live else None)
+    assert now["indexes"] == [[i["name"], i["day"]] for i in saved["market"]["indexes"]]
+    assert all((tmp_path / "site" / f).stat().st_size for f in ("globe.bin", "type.json", "opening.js", "app.js", "style.css"))
     t = charted[-1]
     bars = json.loads((tmp_path / f"site/charts/{(len(charted) - 1) // build.PER_FILE}.json").read_text())[t]
     close = np.cumsum(bars["c"]) / 100
@@ -199,6 +289,57 @@ def test_throttled_tickers_are_retried():
     px = data.download(list("ABCDE"), fetch=fetch, sleep=waits.append)
     assert calls[1] == ["D", "E"] and len(waits) == 1
     assert sorted(px["Close"].columns) == list("ABCDE") and px["Close"].notna().all().all()
+
+
+def test_a_few_dead_tickers_dont_hold_up_the_download():
+    names = [f"T{i}" for i in range(200)]
+    def fetch(tickers, **_):
+        out = pd.DataFrame(1.0, DAYS[:5], pd.MultiIndex.from_product([data.FIELDS, tickers]))
+        out.loc[:, (slice(None), [t for t in tickers if t == "T7"])] = np.nan
+        return out
+    waits = []
+    px = data.download(names, fetch=fetch, sleep=waits.append)
+    assert len(px["Close"].columns) == 199 and len(waits) == 1
+
+
+# ---------- a day that Yahoo lost ----------
+
+def lossy_yahoo(lost, days=DAYS[:30]):
+    """Daily bars without one of the days, and the hourly bars they can be rebuilt from: seven a day, two thirds of the volume."""
+    names = ["SPY", "A", "^GSPC"]
+    px = frame({t: np.linspace(100, 129, 30) + i for i, t in enumerate(names)}, volume=1050, days=days)
+    asked = []
+    def hourly(tickers, start=None, end=None, **span):
+        asked.append((list(tickers), span))
+        some = [d for d in days if (start is None or d >= start) and (end is None or d < end)]
+        at = pd.DatetimeIndex([d + pd.Timedelta(hours=9.5 + h) for d in some for h in range(7)], tz="America/New_York").tz_convert("UTC")
+        close = pd.DataFrame({t: [px["Close"][t][d] - (6 - h) / 10 for d in some for h in range(7)] for t in tickers}, at)
+        return {"Open": close - .05, "High": close + .2, "Low": close - .2, "Close": close, "Volume": close * 0 + 100}
+    return px, {f: px[f].drop(index=lost) for f in data.FIELDS}, hourly, asked
+
+
+def test_lost_day_is_rebuilt_from_hourly_bars():
+    whole, px, hourly, _ = lossy_yahoo(DAYS[28])
+    out = data.fill_gaps(px, ["SPY", "^GSPC"], get=hourly, previous={"SPY": 500.0, "^GSPC": 600.0}.get, today=DAYS[29])
+    day = {f: out[f].loc[DAYS[28]] for f in data.FIELDS}
+    assert out["Close"].index.equals(whole["Close"].index)
+    assert day["Close"]["A"] == whole["Close"]["A"][DAYS[28]] and day["Open"]["A"] == pytest.approx(day["Close"]["A"] - .65)
+    assert day["High"]["A"] == pytest.approx(day["Close"]["A"] + .2) and day["Low"]["A"] == pytest.approx(day["Close"]["A"] - .8)
+    assert day["Volume"]["A"] == pytest.approx(1050)          # scaled up by what hourly bars missed on the days around it
+    assert day["Close"][["SPY", "^GSPC"]].tolist() == [500, 600] and np.isnan(day["Volume"]["^GSPC"])
+    pd.testing.assert_series_equal(out["Close"]["A"].drop(DAYS[28]), px["Close"]["A"], check_names=False, check_freq=False)
+
+
+def test_official_close_is_only_for_the_day_before_the_last():
+    whole, px, hourly, _ = lossy_yahoo(DAYS[26])
+    out = data.fill_gaps(px, ["SPY"], get=hourly, previous=lambda t: 1 / 0, today=DAYS[29])
+    assert out["Close"]["SPY"][DAYS[26]] == whole["Close"]["SPY"][DAYS[26]]
+
+
+def test_nothing_lost_means_one_small_question_and_no_change():
+    whole, _, hourly, asked = lossy_yahoo(DAYS[28])
+    assert data.fill_gaps(whole, ["SPY"], get=hourly, today=DAYS[29]) is whole
+    assert [t for t, _ in asked] == [["SPY"]]
 
 
 def test_clean_ignores_days_the_market_was_closed():

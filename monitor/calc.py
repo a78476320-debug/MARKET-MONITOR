@@ -36,26 +36,19 @@ def rs_rating(close):
     return percentile(0.4 * roc(63) + 0.2 * (roc(126) + roc(189) + roc(252)))
 
 
-def strength(close, bench):
-    """The order of the top 15 lists: average 1 and 3-month performance against SPY."""
-    return ((gain(close, 21) - gain(bench, 21) + gain(close, 63) - gain(bench, 63)) / 2).sort_values(ascending=False)
-
-
 def against(close, bench):
     """% points ahead of SPY (or behind it) on each day since a common start 3 months ago."""
     c, b = close.iloc[-1 - s.COMPARE_DAYS:], bench.iloc[-1 - s.COMPARE_DAYS:]
     return (c / c.iloc[0]).sub(b / b.iloc[0], axis=0) * 100
 
 
-def state(ahead):
-    return None if pd.isna(ahead) else "Leading" if ahead >= 0 else "Lagging"
-
-
-VOLUME_CURVE = ([0, 0.077, 0.154, 0.231, 0.385, 0.538, 0.692, 0.846, 0.923, 1],
-                [0, 0.14, 0.22, 0.29, 0.41, 0.51, 0.61, 0.73, 0.81, 1])
+# How far into the session it is, and how much of a normal full day's volume Yahoo's live count shows by then. Measured on
+# 110 stocks over a month (December 2026). It ends well short of 1 because the live count misses the closing auction and
+# some trading venues; Yahoo's figures are complete once the day is over.
+VOLUME_CURVE = ([0, 0.013, 0.038, 0.077, 0.154, 0.231, 0.385, 0.538, 0.692, 0.846, 0.923, 0.987, 1],
+                [0, 0.017, 0.033, 0.062, 0.113, 0.165, 0.251, 0.327, 0.409, 0.503, 0.560, 0.667, 0.765])
 
 
 def volume_share(progress):
-    """Roughly how much of a day's volume has traded this far through the session (0 to 1).
-    Trading is heaviest near the open and the close. The curve is approximate."""
+    """How much of a normal day's volume should be showing this far through the session (0 to 1)."""
     return float(np.interp(progress, *VOLUME_CURVE))
