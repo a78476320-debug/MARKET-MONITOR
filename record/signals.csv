@@ -1,0 +1,12 @@
+date,list,ticker,status,buy,close,adr
+2026-12-24,swing,PANW,At buy point,506.9100,500.9500,5.1236
+2026-12-24,swing,CRL,Breaking out,358.0900,360.2800,3.4917
+2026-12-24,swing,BTSG,At buy point,70.4000,69.2300,3.7508
+2026-12-24,swing,LFST,Setting up,15.3600,14.8500,4.4718
+2026-12-24,swing,BIIB,At buy point,307.6900,304.4300,3.4596
+2026-12-24,swing,FTRE,At buy point,23.2100,23.0000,5.0629
+2026-12-24,swing,AZTA,Setting up,51.9800,50.7600,4.2603
+2026-12-24,swing,MOH,Breaking out,226.1800,228.8700,4.2441
+2026-12-24,swing,EAT,At buy point,221.7200,219.7200,4.5503
+2026-12-24,swing,MRNA,At buy point,257.6100,250.8600,7.2737
+2026-12-24,gap,FLO,New,,5.2000,6.8638
