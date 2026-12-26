@@ -14,7 +14,7 @@ https://claude.ai/artifact/66LPwT858FXdeJYciYkeop
   Buy      at 10:30 New York time, set a level 5 cents above the higher of the 9:30-10:00 high and the site's buy point.
            Bought when the price reaches it before 15:50, at up to 0.5% more. Already higher at 10:30: bought at that price.
   Stop     5 cents below the day's low as of 10:30.
-  Skip     the day, if the stop is over 1 average daily range (ADR) below the highest price to pay.
+  Skip     the day, if the stop is over 1 average daily range (ADR) below the highest price to pay, or that price is over 1 ADR above the site's buy point.
   Retry    every day, until the range is over 2 months old or the stock closes below its 50-day average.
            A newer listing of the stock replaces the older one. No orders on days that close early.
   Day 4    if the close is above the entry: sell half there, and move the stop to the entry. The day of the purchase is day 0.
@@ -76,7 +76,7 @@ def rescale(fit):
 
 
 def order(bars, top, room):
-    """What the day's order did, from 5-minute bars indexed by start time ("09:30"). `room` is the widest stop in %."""
+    """What the day's order did, from 5-minute bars indexed by start time ("09:30"). `room` is the ADR in %."""
     if bars.index[-1] < "13:00":
         return {"result": "early close"}
     before, after = bars[bars.index < ORDER_TIME], bars[(bars.index >= ORDER_TIME) & (bars.index < LAST_BUY)]
@@ -88,6 +88,8 @@ def order(bars, top, room):
     out = {"level": level, "stop": stop}
     if (1 - stop / most) * 100 > room:
         return {**out, "result": "stop too wide"}
+    if most > top * (1 + room / 100):
+        return {**out, "result": "too far above the range"}
     if now >= level:
         at, entry = after.index[0], now
     else:
@@ -103,8 +105,8 @@ def order(bars, top, room):
             "shares": int(min(RISK / (most - stop), LARGEST / most) + 1e-9)}
 
 
-def new_orders(live, done, get=data.download):
-    """Work out the orders not in the record yet, from Yahoo's 5-minute bars."""
+def new_orders(live, done, px, get=data.download):
+    """Work out the orders not in the record yet, from Yahoo's 5-minute bars, kept within the day's own high and low."""
     want = {k: v for k, v in live.items() if (v["day"], v["ticker"]) not in done}
     oldest = pd.Timestamp.now().normalize() - pd.Timedelta(days=58)                    # Yahoo refuses the whole request beyond 60 days
     late = [k for k in want if k[0] < oldest]
@@ -123,6 +125,7 @@ def new_orders(live, done, get=data.download):
             b = b[b.index.normalize().tz_localize(None) == day].dropna()
             b.index = b.index.strftime("%H:%M")
             b = b[(b.index >= "09:30") & (b.index < "16:00")]
+            b = b.clip(px["Low"][t].get(day), px["High"][t].get(day))      # a stray print outside the day's range is no trade
         if b.empty:
             print(f"No 5-minute prices for {t} on {v['day']}. The next run tries again"); continue
         out.append({**v, **order(b, v["top"], v["adr"]), "close": b.close.iloc[-1]})
@@ -207,7 +210,7 @@ def main():
     log = FOLDER / "orders.csv"
     orders = pd.read_csv(log) if log.exists() else pd.DataFrame()
     done = set() if orders.empty else set(zip(orders.day, orders.ticker))
-    rows = new_orders(live_orders(signals, px), done)
+    rows = new_orders(live_orders(signals, px), done, px)
     if rows:
         orders = pd.concat([orders, pd.DataFrame(rows)], ignore_index=True)
         orders.to_csv(log, index=False, float_format="%.4f")

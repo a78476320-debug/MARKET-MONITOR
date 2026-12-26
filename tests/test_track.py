@@ -28,6 +28,13 @@ def test_the_stop_is_measured_from_the_highest_price():
     most = LEVEL * 1.005; width = (1 - STOP / most) * 100
     assert did(intraday([UP]), room=width - .01)[0] == "stop too wide" and did(intraday([UP]), room=width + .01)[0] == "bought"
 
+def test_too_far_above_the_range_skips_the_day():
+    calm = (52, 52.2, 51.9, 52)                                                        # the plan's example: $50 and 5% make $52.50
+    assert did(intraday([(52, 52.5, 52, 52.4)], calm), top=50)[0] == "too far above the range"      # 52.25 + 0.5% is 52.51
+    assert did(intraday([(52, 52.5, 52, 52.4)], calm), top=50.02) == ("bought", 52.25)
+    assert did(intraday([(52.5, 52.6, 52.4, 52.5)], calm), top=50) == ("bought", 52.5)              # already higher at 10:30: that price counts
+    assert did(intraday([(52.51, 52.6, 52.4, 52.5)], calm), top=50)[0] == "too far above the range"
+
 def test_a_jump_past_the_highest_price_waits_for_it_to_come_back():
     quiet, jump = (100, 100.5, 100, 100), (103, 104, 102.5, 103)
     assert did(intraday([quiet, jump])) == ("never filled", None)
@@ -49,6 +56,8 @@ def test_the_worked_example_of_the_plan():
 def test_shares():
     assert track.order(intraday([UP]), 100.5, 5)["shares"] == 3                        # $400 / 101.56; by risk it would be 7
     assert track.order(intraday([UP]) * 5, 502, 5)["shares"] == 0
+    dear = lambda price: track.order(intraday([(price,) * 4], (198, 198.5, 197, 198)), 198, 5)["shares"]
+    assert (dear(200), dear(200.01)) == (2, 1)                                         # the plan's ceiling: two shares within $400
 
 # ---------- from the purchase on ----------
 
@@ -135,5 +144,7 @@ def test_orders_come_from_five_minute_prices_once():
     row = lambda t, d=day: {"day": f"{d:%Y-%m-%d}", "ticker": t, "list": "swing", "listed": "", "top": 100.5, "adr": 5.0}
     old = day - pd.Timedelta(days=90)
     wait = {(day, "X"): row("X"), (day, "GONE"): row("GONE"), (old, "X"): row("X", old)}
-    out = track.new_orders(wait, set(), get); assert [(o["ticker"], o["result"], o["close"]) for o in out] == [("X", "bought", 102)]
-    assert track.new_orders(wait, {(row("X")["day"], "X"), (row("X")["day"], "GONE")}, get) == [] and asked == [["GONE", "X"]]
+    daily = lambda high: {"High": pd.DataFrame({"X": [high], "GONE": 1.0}, index=[day]), "Low": pd.DataFrame({"X": [99.0], "GONE": 1.0}, index=[day])}
+    out = track.new_orders(wait, set(), daily(102.0), get); assert [(o["ticker"], o["result"], o["close"]) for o in out] == [("X", "bought", 102)]
+    assert track.new_orders(wait, {(row("X")["day"], "X"), (row("X")["day"], "GONE")}, daily(102.0), get) == [] and asked == [["GONE", "X"]]
+    assert track.new_orders(wait, set(), daily(101.0), get)[0]["result"] == "never filled"           # 5-minute highs the day never saw don't fill it
