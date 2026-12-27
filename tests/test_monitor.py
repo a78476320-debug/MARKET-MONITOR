@@ -220,7 +220,7 @@ def world():
     etfs = {f"{'XL' if i < 11 else 'E'}{i}": {"name": f"Sector {i}", "fund": ""} for i in range(20)}
     all_t = [*names, *etfs, *dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values()]), s.BENCHMARK]
     drift = {t: 0.0005 + (i % 6) * .0008 if t in names else .0004 for i, t in enumerate(all_t)}
-    px = frame({t: 50 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02)
+    px = frame({t: 10 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02, volume=5e6)
     px["Volume"] = px["Volume"] * rng.uniform(.8, 1.2, px["Volume"].shape)
     px["Volume"]["^NDX"] = 0.0          # late, as it is on Yahoo on the day itself
     info = {t: {"name": t + " <b>&", "group": f"G{i % 8}", "lists": ["ndx", "sp500"]} for i, t in enumerate(names)}
@@ -266,6 +266,27 @@ def test_swing_list_obeys_its_own_rules(world):
     assert 0 < len(picks) <= s.TOP_SWING and picks.score.is_monotonic_decreasing and picks.score.between(0, 100).all()
     assert (picks.rs >= s.MIN_RS).all() and (picks["50 SMA"] > 0).all() and (picks["200 SMA"] > 0).all()
     assert (picks.dist <= s.MAX_TO_BUY).all() and (picks.from_high >= -s.MAX_FROM_HIGH).all()
+
+
+def test_page_only_has_stocks_in_budget(world):
+    px, info, etfs = world
+    page, charted = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
+    last = px["Close"].iloc[-1]
+    budget = {t for t in info if s.MIN_PRICE <= last[t] <= s.MAX_PRICE}
+    assert 0 < len(budget) < len(info)
+    assert {r[0] for r in page["stocks"]["rows"]} == budget == set(charted) & set(info)
+    listed = [r["t"] for rows in (page["swing"], *page["setups"].values()) for r in rows]
+    assert {*listed, *page["leaders"]["stocks"]["leading"], *page["leaders"]["stocks"]["lagging"]} <= budget
+    assert (page["meta"]["stocks"], page["meta"]["shown"]) == (len(info), len(budget))
+    df = stocks.measure({k: v[list(info)] for k, v in px.items()}, px["Close"][s.BENCHMARK], info)
+    assert page["market"]["breadth"] == market.breadth(df)      # the market is still judged on every stock
+
+
+def test_page_builds_when_no_stock_makes_the_swing_list(world, monkeypatch):
+    px, info, etfs = world
+    monkeypatch.setattr(s, "MIN_RS", 100)
+    page, _ = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
+    assert page["swing"] == [] and page["meta"]["passed"] == 0
 
 
 # ---------- downloads ----------

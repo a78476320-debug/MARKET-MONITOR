@@ -23,8 +23,11 @@ DIST_RALLY = 5.0         # % rise above that day's close that also expires it
 FTD_CORRECTION = 5.0     # % fall needed before a follow-through day means anything
 FTD_GAIN = 1.25          # % gain, on higher volume, day 4 of the rally or later
 
-# Top swing trading stocks: every one of these must be true
-MIN_PRICE = 5.0
+# Budget: the page only has stocks priced in this range. Ratings and breadth still compare all stocks.
+MIN_PRICE = 10.0
+MAX_PRICE = 60.0
+
+# Top swing trading stocks: every one of these must be true, and the price in budget
 MIN_DOLLAR_VOLUME = 10e6  # average per day, 20 days
 MIN_ADR = 3.0             # %
 MIN_RS = 80               # RS rating

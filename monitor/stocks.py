@@ -123,11 +123,17 @@ def setup_lists(df):
     return out
 
 
+# ---------- budget ----------
+
+def in_budget(df):
+    return df["last"].between(s.MIN_PRICE, s.MAX_PRICE)
+
+
 # ---------- top swing trading stocks ----------
 
 def swing_list(df):
     """Leaders in an uptrend, close to a buy point. The filters are pass or fail; the score only sets the order."""
-    ok = (df.traded & (df["last"] >= s.MIN_PRICE) & (df.dollars >= s.MIN_DOLLAR_VOLUME) & (df.adr >= s.MIN_ADR)
+    ok = (df.traded & in_budget(df) & (df.dollars >= s.MIN_DOLLAR_VOLUME) & (df.adr >= s.MIN_ADR)
           & (df.rs >= s.MIN_RS) & (df.mom >= s.MIN_MOMENTUM)
           & (df["50 SMA"] > 0) & (df["200 SMA"] > 0) & df.rising50 & df.stacked
           & (df["21 EMA"] > -0.5 * df.adr) & (df.from_high >= -s.MAX_FROM_HIGH) & (df.extended < s.EXTENDED_ADR))
@@ -141,7 +147,7 @@ def swing_list(df):
                   + 20 * clip(1 - d.dist.abs() / s.MAX_TO_BUY)      # close to the buy point
                   + 20 * clip((3 - d.range5) / 2)                   # tight: full marks at 1 ADR for the week, none at 3
                   + 10 * clip((1.2 - d.dry) / 0.6)                  # quiet: full marks at 0.6x usual volume, none at 1.2x
-                  + 10 * d.group.map(rank).fillna(0.5))             # strong industry group
+                  + 10 * d.group.map(rank).astype(float).fillna(0.5))             # strong industry group
     d["status"] = np.select([d.broke, d.dist <= 0.5], ["Breaking out", "At buy point"], "Setting up")
     return d.sort_values("score", ascending=False).head(s.TOP_SWING), len(d)
 

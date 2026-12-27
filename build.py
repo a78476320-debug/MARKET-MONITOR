@@ -73,7 +73,8 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
     members = group_of(info)
     df = stocks.measure(members, bench, info, share, live).sort_values("dollars", ascending=False)   # the search offers the most traded first
     swing, passed = stocks.swing_list(df)
-    setups = stocks.setup_lists(df)
+    shown = df[stocks.in_budget(df)]        # ratings, industry ranks and breadth use every stock, the page only has these
+    setups = stocks.setup_lists(shown)
 
     funds = group_of(etfs)["Close"]
     fund_avgs = calc.averages(funds)
@@ -82,7 +83,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
     sectors = {t: {"t": t, "name": etfs[t]["name"], "last": funds[t].iloc[-1], "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100, "m3": ahead[t],
                    **{k: (funds[t].iloc[-1] / a[t].iloc[-1] - 1) * 100 for k, a in fund_avgs.items()}} for t in funds}
 
-    liquid = df[df.traded & (df["last"] >= s.MIN_PRICE) & (df.dollars >= s.MIN_DOLLAR_VOLUME)]
+    liquid = shown[shown.traded & (shown.dollars >= s.MIN_DOLLAR_VOLUME)]
     leaders = {"sectors": stocks.leaders(ahead), "stocks": stocks.leaders(liquid.m3)}
     extremes = [*leaders["stocks"]["leading"], *leaders["stocks"]["lagging"]]
     listed = list(dict.fromkeys([*swing.index, *(r["t"] for rows in setups.values() for r in rows)]))
@@ -96,13 +97,13 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
         v = v.reindex(c.index)
         return {"days": market.distribution_days(c, v), "window": s.DIST_WINDOW, "rally": market.follow_through(c, low.reindex(c.index), v)}
 
-    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *listed, *shortlist, *df.index]))
+    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *listed, *shortlist, *shown.index]))
     utc = lambda t: f"{t:%Y-%m-%dT%H:%M:%SZ}"
     page = {
         "meta": {"through": close.index[-1], "built": utc(dt.datetime.now(dt.timezone.utc)), "live": live,
                  "closes": utc(closes.tz_convert("UTC")) if live else None,      # after this the page no longer says the market is open
-                 "stocks": len(df), "wanted": len(info), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
-                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH", "MAX_TO_BUY",
+                 "stocks": len(df), "shown": len(shown), "wanted": len(info), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
+                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MAX_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH", "MAX_TO_BUY",
                                                      "EXTENDED_ADR", "BREAKOUT_VOLUME", "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT",
                                                      "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP")}},
         "market": {"indexes": [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], "breadth": market.breadth(df)},
@@ -111,7 +112,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
         "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
         "minis": {t: mini(px, t) for t in listed},
         "earnings": earnings(shortlist),
-        "stocks": {"cols": STOCK_COLUMNS, "rows": df.assign(t=df.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
+        "stocks": {"cols": STOCK_COLUMNS, "rows": shown.assign(t=shown.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
         "charts": {"list": charted, "per_file": PER_FILE, "dates": list(close.index)},
     }
     return page, charted

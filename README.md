@@ -12,6 +12,7 @@ python -m pytest -q
 
 | Change this | Here |
 |---|---|
+| The price range of the stocks shown (`MIN_PRICE`, `MAX_PRICE`) | `monitor/settings.py` |
 | Swing rules, setups, averages, distribution and follow-through days | `monitor/settings.py` |
 | The 41 sector ETFs | `sectors.csv` |
 | How the swing score is weighted | `swing_list` in `monitor/stocks.py` |
@@ -29,6 +30,8 @@ python -m pytest -q
 - **Leading & lagging**: the strongest and weakest sectors and stocks against SPY over 3 months.
 
 An index is bullish above at least three of its four averages. The market goes with two of three signs: the Nasdaq 100, the S&P 500, and whether more than half of all stocks are above their 50 SMA.
+
+The page only has stocks priced $10 to $60. RS ratings, industry ranks and the share of stocks above their 50 SMA still use all of them.
 
 The lists have not been tested for profit. They are for finding charts, not for signals.
 
