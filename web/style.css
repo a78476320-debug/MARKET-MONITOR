@@ -34,14 +34,15 @@ svg{display:block}svg text{font-family:inherit;font-size:12.5px;fill:var(--quiet
 #menu>button{display:grid;place-items:center;width:44px;height:44px;margin-right:-11px;border-radius:50%;transition:background .2s}#menu>button:hover,#menu>button[aria-expanded=true]{background:var(--soft)}
 #menu line{transform-origin:11px 11px;transition:opacity .15s,transform .3s var(--ease)}#menu [aria-expanded=true] line:first-child{transform:rotate(45deg) translateY(5.5px)}#menu [aria-expanded=true] line:nth-child(2){opacity:0}#menu [aria-expanded=true] line:last-child{transform:rotate(-45deg) translateY(-5.5px)}
 #pages{right:-11px;top:48px;width:264px;max-height:calc(100dvh - 66px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#444 #0000;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,visibility .2s,transform .2s var(--ease)}#pages.open{opacity:1;visibility:visible;transform:none}
-#pages :is(a,p){display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:14px;align-items:center;padding:12px;border-radius:9px}#pages a:hover,#pages a:focus-visible{background:var(--soft)}#pages b{font-weight:500;font-size:14px;line-height:20px}
+#pages a{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:14px;align-items:center;padding:12px;border-radius:9px}#pages a:hover,#pages a:focus-visible{background:var(--soft)}#pages b{font-weight:500;font-size:14px;line-height:20px}
 #pages svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
-#m-setups{margin:5px 0;padding:5px 0;border-block:1px solid #ffffff1a}#m-setups p{padding:8px 12px 6px;color:#a6a6a6}#m-setups p b{font-weight:400;font-size:13px}#m-setups p svg{stroke:currentColor}#m-setups a{padding-block:8px}
 #pages [aria-current] b::after{content:"";display:inline-block;width:5px;height:5px;margin-left:9px;border-radius:50%;background:#fff;vertical-align:2.5px}
 /* what a section includes opens under its name while the mouse is on it, or the arrow keys if the mouse is elsewhere; a phone has no mouse, so there it is always open */
-#pages .in{grid-column:2;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--ease)}#pages .in>span{min-height:0;overflow:hidden}
+#pages .in{grid-column:2;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--ease)}#pages .in>*{min-height:0;overflow:hidden}
 #pages i{display:block;font-style:normal;font-size:12.5px;line-height:21px;white-space:nowrap;color:#a6a6a6;opacity:0;transform:translateY(5px);transition:opacity .16s,transform .28s var(--ease)}#pages i:first-child{padding-top:4px}
 #pages a:hover .in,#pages:not(:hover) a:focus-visible .in{grid-template-rows:1fr}#pages a:hover i,#pages:not(:hover) a:focus-visible i{opacity:1;transform:none}#pages a:hover i:nth-child(2){transition-delay:.04s}#pages a:hover i:nth-child(3){transition-delay:.08s}
+/* setups opens the same way, onto its two pages */
+#m-setups:hover .in,#pages:not(:hover) #m-setups:focus-within .in{grid-template-rows:1fr}#m-setups .in a{display:block;margin-left:34px;padding:7px 0 7px 12px;white-space:nowrap}#m-setups .in a:last-child{margin-bottom:5px}#m-setups .in b{font-weight:400}#m-setups .in a:focus-visible{outline-offset:-2px}#m-setups:has(.in [aria-current])>a b::after{content:"";display:inline-block;width:5px;height:5px;margin-left:9px;border-radius:50%;background:#fff;vertical-align:2.5px}
 @media(hover:none){#pages .in{grid-template-rows:1fr}#pages i{opacity:1;transform:none}}
 
 /* the front page: the globe in its corner, the words, and on top a layer that feels the pointer. On an upright screen the globe fades out under the small print */
@@ -132,7 +133,7 @@ dialog>header{display:flex;justify-content:space-between;gap:20px;margin-bottom:
  #c-sub .tag{display:none}.noted #c-facts{grid-template-columns:repeat(4,auto);justify-content:space-between}
  .sides button{grid-template-columns:minmax(0,1fr) 84px 78px;gap:12px}.sides b{font-size:16px}.sides .v{font-size:18px}
  dialog{width:100vw;max-height:100dvh;height:100dvh;margin:0;border:0;border-radius:0;padding:16px}dialog>header{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-bottom:12px}dialog>header>div:first-child{display:contents}.tools{grid-area:1/2}#c-sub{grid-column:1/-1;margin-top:8px}#c-name span{display:block;margin:2px 0 0}#c-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#c-facts dd{font-size:16px}#c-facts small{display:block;margin:0}.lwc{height:clamp(300px,calc(100dvh - 350px),520px)}}
-@media(max-height:460px) and (hover:none){#pages .in{display:none}#pages a,#m-setups a{padding-block:5px}}
+@media(max-height:460px) and (hover:none){#pages a>.in{display:none}#pages a{padding-block:5px}}
 @media(max-height:460px){#note{gap:0 24px;padding-bottom:8px;font-size:11px;line-height:1.35}}
 @media(max-width:385px){#s-kind small{display:none}.ix .now small{display:block;margin:0}}
 @media(max-width:340px){#note{font-size:11px}.avgs{gap:4px}.avgs li{font-size:12px}.avgs span{padding-left:14px}.cap .seg button{padding:0 9px}}

@@ -28,7 +28,7 @@ python -m pytest -q
 
 - **Front page**: North America at night, made of dots, beside the name, a greeting and what the two indexes did today.
 - **Market environment**: whether the market is bullish or bearish, and the Nasdaq 100 and S&P 500 against their 10 and 21 EMA and 50 and 200 SMA, with distribution and follow-through days, beside the 11 sectors against SPY.
-- **Setups**: two pages, each with a switch between its lists. Qullamaggie has episodic pivots, breakouts and near breakouts, the other momentum leaders and market leaders. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
+- **Setups**: two pages, which drop down from Setups in the menu, each with a switch between its lists. Qullamaggie has episodic pivots, breakouts and near breakouts, the other momentum leaders and market leaders. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
 - **Leading & lagging**: the strongest and weakest sectors and stocks against SPY over 3 months.
 
 An index is bullish above at least three of its four averages. The market goes with two of three signs: the Nasdaq 100, the S&P 500, and whether more than half of all stocks are above their 50 SMA.
