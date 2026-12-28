@@ -1,5 +1,6 @@
 """Downloads: index members from Wikipedia, prices and earnings dates from Yahoo Finance."""
-import csv, io, pathlib, time
+import csv, io, pathlib, re, time
+from concurrent.futures import ThreadPoolExecutor
 import pandas as pd, requests, yfinance as yf
 
 from . import settings as s
@@ -13,9 +14,18 @@ BATCH, THREADS = 200, 6
 WAITS = (20, 45, 60, 75, 90)   # seconds before each retry; Yahoo limits bursts to roughly 1,400 tickers
 
 
-def sectors():
-    with open(ROOT / "sectors.csv", newline="", encoding="utf-8") as f:
+def table(name):
+    with open(ROOT / name, newline="", encoding="utf-8") as f:
         return {r["ticker"]: r for r in csv.DictReader(f)}
+
+
+def sectors():
+    return table("sectors.csv")
+
+
+def companies():
+    """What each company does, in a few words. A stock that joined an index later isn't in the file."""
+    return {t: r["does"] for t, r in table("companies.csv").items()}
 
 
 def parse_members(html):
@@ -26,8 +36,8 @@ def parse_members(html):
             continue
         find = lambda *names: next((c for c in t.columns if str(c).startswith(names)), None)
         cols = dict(name=find("Security", "Company"), sector=find("GICS Sector"), group=find("GICS Sub"))
-        return {str(r[key]).strip().replace(".", "-"): {k: str(r[c]).strip() if c else "" for k, c in cols.items()}
-                for _, r in t.iterrows()}
+        text = lambda v: re.sub(r"\[\d+\]", "", str(v)).strip()      # without footnote marks
+        return {text(r[key]).replace(".", "-"): {k: text(r[c]) if c else "" for k, c in cols.items()} for _, r in t.iterrows()}
     raise RuntimeError("No ticker table found")
 
 
@@ -144,26 +154,44 @@ def session(now=None, ticker="SPY"):
     return default
 
 
-def earnings(tickers):
-    """Next earnings date per ticker, as ISO text. Yahoo often refuses this; whatever is missing is left out."""
-    out, missed = {}, []
-    today = pd.Timestamp.now(tz="America/New_York").date()
+def report(ticker, today):
+    """One stock's earnings: the `next` date, whether the company has confirmed it (`sure`), the profit a share analysts `expect` then,
+    the growth of its `sales` in %, and `past` reports, the newest first, as (day, after noon?, profit a share, expected).
+    What Yahoo doesn't say is None, and if it says nothing at all the answer is empty."""
+    stock = yf.Ticker(ticker)
 
-    def ask(t):
+    def ask(question):
         try:
-            dates = [d for d in (yf.Ticker(t).calendar or {}).get("Earnings Date", []) if d >= today]
-        except Exception:
-            dates = []
-        if dates:
-            out[t] = min(dates).isoformat()
-        return bool(dates)
+            return question()
+        except Exception:       # the library raises all sorts of things when Yahoo refuses
+            return None
 
-    for t in tickers:
-        if not ask(t):
-            missed.append(t)
-            if len(missed) >= 5 and not out:
-                print("Yahoo is not giving earnings dates right now, so they are left out.")
-                return out
-    for t in missed:                   # Yahoo often refuses the first question and answers the same one later
-        ask(t)
+    info, found = ask(lambda: stock.info) or {}, ask(lambda: stock.get_earnings_dates(limit=9))
+    number = lambda v: None if v is None or v != v else float(v)
+    rows = [] if found is None else [(at.date(), at.hour >= 12, number(eps), number(expected))
+                                     for at, eps, expected in zip(found.index, found["Reported EPS"], found["EPS Estimate"])]
+    ahead = [(day, expected) for day, _, eps, expected in rows if day >= today and eps is None]
+    if not ahead and info.get("earningsTimestampStart"):
+        day = pd.Timestamp(info["earningsTimestampStart"], unit="s", tz="America/New_York").date()
+        ahead = [(day, None)] if day >= today else []
+    if not rows and not ahead:
+        return {}
+    day, expected = min(ahead, key=lambda a: a[0]) if ahead else (None, None)
+    sales = number(info.get("revenueGrowth"))
+    return {"next": day, "sure": info.get("isEarningsDateEstimate") is False, "expect": expected, "dollars": info.get("financialCurrency", "USD") == "USD",
+            "sales": None if sales is None else sales * 100, "past": sorted((r for r in rows if r[0] < today or r[2] is not None), key=lambda r: r[0], reverse=True)}
+
+
+def reports(tickers, today=None, ask=report):
+    """Past and next earnings per ticker. Yahoo sometimes refuses this; whatever is missing is left out."""
+    today, out = today or pd.Timestamp.now(tz="America/New_York").date(), {}
+    first, rest = list(tickers[:5]), list(tickers[5:])
+    with ThreadPoolExecutor(THREADS) as pool:
+        for part in (first, rest, None):
+            if part is None:                    # Yahoo often refuses the first question and answers the same one later
+                part = [t for t in tickers if t not in out]
+            out.update({t: got for t, got in zip(part, pool.map(lambda t: ask(t, today), part)) if got})
+            if part and not out:
+                print("Yahoo is not giving earnings right now, so they are left out.")
+                break
     return out

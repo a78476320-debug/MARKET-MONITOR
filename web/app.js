@@ -50,7 +50,6 @@ function average(d, kind, n) {
 // ---------- small pieces ----------
 const icon = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const flash = s => { const was = seen.get(s.t); return was && was !== s.last ? 'fl' : '' };
-const STATE = {'Breaking out': 'hot', 'At buy point': 'buy'}, tag = s => `<span class="tag ${STATE[s] || ''}">${s}</span>`;
 const buyGap = s => s.to_buy >= 0 ? `${s.to_buy.toFixed(1)}% away` : `${(-s.to_buy).toFixed(1)}% past`;
 function mini(m) {
   if (!m) return '';
@@ -101,9 +100,9 @@ function stamp(m) {   // when the prices are from
 // Three months of closes over the four averages. Pointing at a day shows where the index stood then.
 const SPAN = 64, panels = [];
 // An index is bullish above at least three of its four averages. The market has three signs, the two indexes and whether more than half of all stocks are above their 50 SMA, and goes with two of them.
-const bullish = above => above >= 3, mood = up => `<span class="${up ? 'up' : 'dn'}">${up ? 'Bullish' : 'Bearish'}</span>`;
+const bullish = above => above >= P.meta.rules.BULLISH_ABOVE, mood = up => `<span class="${up ? 'up' : 'dn'}">${up ? 'Bullish' : 'Bearish'}</span>`;
 function environment() {
-  const X = P.market.indexes, half = Math.round(P.market.breadth), signs = [...X.map(x => bullish(x.above)), half > 50], up = signs.filter(Boolean).length >= 2, agree = signs.filter(s => s === up).length;
+  const X = P.market.indexes, half = Math.round(P.market.breadth), signs = P.market.signs, up = signs.filter(Boolean).length >= 2, agree = signs.filter(s => s === up).length;
   const stands = (n, its) => n === 4 ? `above all four of ${its} averages` : n ? `above ${n} of ${its} 4 averages` : `below all four of ${its} averages`, alike = X[0].above === X[1].above;
   const why = [...alike ? ['both indexes are ' + stands(X[0].above, 'their')] : X.map(x => `the ${x.name} is ${stands(x.above, 'its')}`), `${half}% of stocks are above their 50\u00a0SMA`].filter((_, i, l) => (i === l.length - 1 ? signs[2] : signs[i]) === up);
   $('#e-mood').innerHTML = mood(up); $('#e-mood').dataset.tip = 'Bullish when two of these three are true:\nthe Nasdaq 100 is above 3 or 4 of its averages\nthe S&P 500 is above 3 or 4 of its averages\nmore than half of all stocks are above their 50 SMA';
@@ -183,51 +182,60 @@ const point = b => { flow.rows.forEach(r => r.hot = r.el === b); if (calm) paint
 $('#flow').addEventListener('pointerover', e => point(e.pointerType === 'mouse' ? e.target.closest('button') : null)); $('#flow').addEventListener('pointerleave', () => point(null));
 
 // ---------- setups ----------
-const KINDS = [
-  ['', [['swing', 'Top 10 swing stocks', () => 'Leaders in an uptrend, close to a buy point.']]],
-  ['Qullamaggie', [
-    ['breakout', 'Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`],
-    ['gap', 'Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`],
-    ['momentum', 'Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`],
-    ['inside', 'Inside days', () => 'Strong stocks whose whole range today sits inside yesterday’s, a sign of tightening.']]],
-];
-const KIND = new Map(KINDS.flatMap(([, l]) => l.map(k => [k[0], k])));
-const COLS = {
-  name: {h: 'Name', cls: 'nm', c: s => `<button data-open="${esc(s.t)}"><b>${esc(s.t)}</b>${esc(s.name)}</button>`},
-  chart: {h: '40 days', cls: '', c: s => mini(P.minis[s.t])},
-  price: {h: 'Price', k: 'day', cls: 'n', tip: 'Sorts by the change on the day', c: s => `<span class="${flash(s)}">${price(s.last)}</span><small>${pct(s.day)}</small>`},
-  buy: {h: 'Buy point', k: 'to_buy', asc: 1, cls: 'n', tip: 'Sorts by distance', c: s => s.buy == null ? none : price(s.buy) + (STATE[s.status] ? `<small class="far">${buyGap(s)}</small><small class="st ${STATE[s.status]}">${s.status}</small>` : `<small>${buyGap(s)}</small>`)},   // a phone has no room for the status, so there it takes the place of the distance
-  status: {h: 'Status', cls: 'n xs', c: s => tag(s.status)},
-  level: {h: 'Broke out at', k: 'over', cls: 'n', tip: 'Sorts by how far above it the price is now', c: s => `${price(s.level)}<small>${s.over.toFixed(1)}% above</small>`},
-  gap: {h: 'Gap', k: 'gap', cls: 'n', c: s => pct(s.gap)},
-  ago: {h: 'When', k: 'ago', asc: 1, cls: 'n xs', c: s => ['Today', '1 day ago'][s.ago] || s.ago + ' days ago'},
-  rs: {h: 'RS rating', k: 'rs', cls: 'n xs', c: s => s.rs ?? 'n/a'},
-  m3: {h: 'Against SPY, 3 months', k: 'm3', cls: 'n xs', c: s => pct(s.m3)},
+// Each tab is one list of stocks, with a write-up under every stock. Its address is its name: #setups/market-leaders.
+const KINDS = new Map([
+  ['swing', ['Top 10', () => 'The best leaders in an uptrend that are close to a buy point.']],
+  ['leader', ['Market leaders', R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`]],
+  ['momentum', ['Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`]],
+  ['near', ['Near breakout', R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`]],
+  ['breakout', ['Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`]],
+  ['gap', ['Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} trading days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`]],
+  ['inside', ['Inside days', () => 'Strong stocks whose whole range today sits inside yesterday’s, a sign of tightening.']],
+]);
+const slug = k => KINDS.get(k)[0].toLowerCase().replaceAll(' ', '-');
+const SORTS = {
+  best: ['Best first'], rs: ['Strongest first', s => -s.rs], near: ['Closest to its buy point', s => s.to_buy == null ? Infinity : Math.abs(s.to_buy)],
+  day: ['Best day first', s => -s.day], report: ['Next to report', s => s.earnings ? at(s.earnings) : Infinity],
 };
-const FEW = 10; let kind = 'swing', sort = null, asc = false, all = false, rows = [];
+const FEW = 10; let kind = 'swing', sort = 'best', all = false, rows = [];
 const listOf = k => k === 'swing' ? P.swing : P.setups[k];
-const daysTo = d => d ? Math.round((at(d) - new Date().setHours(12, 0, 0, 0)) / 864e5) : null, SOON = 14;   // a report within two weeks can fall inside a swing trade
-function reports() {   // what the list of swing stocks says about earnings
-  const all = P.swing.map(r => S.get(r.t)), none = all.filter(s => !s.earnings), near = all.filter(s => s.earnings && daysTo(s.earnings) >= 0 && daysTo(s.earnings) <= SOON).sort((a, b) => a.earnings < b.earnings ? -1 : 1);
-  const name = (l, f) => l.length > 3 ? l.length + ' of them' : l.map(f).join(', ').replace(/, ([^,]*)$/, ' and $1');
-  if (none.length === all.length) return all.length ? ' Yahoo gave no earnings dates, so check them before you enter.' : '';
-  return (near.length ? ` ${name(near, s => `${s.t} (${day(s.earnings)})`)} ${near.length > 1 ? 'report' : 'reports'} earnings within two weeks.${near.length > 3 ? ' Each chart gives the date.' : ''}` : '')
-    + (none.length ? ` Yahoo gave no earnings date for ${name(none, s => s.t)}, so check before you enter.` : '');
+const daysTo = d => d ? Math.round((at(d) - new Date().setHours(12, 0, 0, 0)) / 864e5) : null;
+const LOOK = {'Good to trade': 'good', 'Skip': 'line', 'At buy point': 'buy', 'Breaking out': 'line hot'}, tag = s => `<span class="tag ${LOOK[s] || ''}">${s}</span>`;
+const say = n => `<div>${tag(n.verdict)}${n.now ? tag(n.now) : ''}</div><p>${esc(n.say)}</p>`;
+const solid = t => esc(t).replace(/(\d-)(?=[a-z])/g, '$1\u2060');   // keeps 52-week on one line
+const parts = (n, full) => ['trend', 'strength', 'earnings', 'breakout'].map(k => { const [good, state, ...text] = n[k];
+  return `<li${good ? ' class="y"' : ''}><i class="dot"></i><b>${esc(state)}<span class="sr">, ${good ? 'in its favour' : 'not in its favour'}</span></b><p>${solid(text[+!!full]).replace(k === 'breakout' ? /\$[\d.]+/ : /$^/, '<strong>$&</strong>')}</p></li>` }).join('');
+function stock(s, i) {
+  const n = P.notes[s.t];
+  return `<li data-t="${esc(s.t)}" style="--i:${i}"><div class="who"><div><h3><button data-open="${esc(s.t)}"><b>${esc(s.t)}</b>${esc(s.name)}</button></h3><p>${esc(n.does)}</p></div>
+    <div class="px"><span class="${flash(s)}">${price(s.last)}</span>${pct(s.day)}${mini(P.minis[s.t])}</div></div><div><div class="say">${say(n)}</div><ul class="parts">${parts(n)}</ul></div></li>`;
 }
 function setups(quiet) {
-  const [, title, note] = KIND.get(kind), swing = kind === 'swing', R = P.meta.rules, cols = ['name', 'chart', 'price', ...({swing: ['buy', 'status'], breakout: ['level', 'ago'], gap: ['gap', 'ago'], momentum: ['buy', 'm3']}[kind] || ['buy', 'rs'])];
-  $('#s-say').textContent = `${plural(P.swing.length, 'swing stock')} near a buy point, and every Qullamaggie setup among the ${num(P.meta.shown)} stocks priced $${R.MIN_PRICE} to $${R.MAX_PRICE}.`;
-  $('#s-kinds').innerHTML = KINDS.map(([who, l]) => `<div>${who ? `<h2>${who}</h2>` : ''}${l.map(([k, n]) => `<button data-kind="${k}" aria-pressed="${k === kind}">${n}${k === 'swing' ? '' : `<small>${num(listOf(k).length)}</small>`}</button>`).join('')}</div>`).join('');
-  $('#s-title').textContent = title; $('#s-note').textContent = note(R) + (swing ? reports() : ''); rules();
-  const k = sort && COLS[sort].k, found = listOf(kind).map(r => { const s = {...S.get(r.t), ...r}; if (s.level) s.over = (s.last / s.level - 1) * 100; return s }); rows = k ? found.sort((a, b) => a[k] == null ? 1 : b[k] == null ? -1 : (a[k] - b[k]) * (asc ? 1 : -1)) : found; $('#s-copy').hidden = !rows.length;
-  if (!rows.length) { $('#s-table').innerHTML = `<p class="empty">${swing ? 'No stock passes every rule today. That is common in a weak market.' : 'No stock is in this setup today.'}</p>`; return }
-  $('#s-table').innerHTML = `<div class="rows${quiet ? ' still' : ''}"><table><thead><tr>${cols.map(c => { const o = COLS[c]; return `<th class="${o.cls}"${sort === c ? ` aria-sort="${asc ? 'ascending' : 'descending'}"` : ''}>${o.k ? `<button data-sort="${c}"${o.tip ? ` title="${o.tip}"` : ''}>${o.h}${sort === c ? '<i></i>' : ''}</button>` : o.h}</th>` }).join('')}</tr></thead><tbody>`
-    + rows.slice(0, all ? rows.length : FEW).map((s, i) => `<tr data-t="${esc(s.t)}" style="--i:${Math.min(i, 20)}">${cols.map(c => `<${c === 'name' ? 'th scope="row"' : 'td'} class="${COLS[c].cls}">${COLS[c].c(s)}</${c === 'name' ? 'th' : 'td'}>`).join('')}</tr>`).join('') + '</tbody></table></div>' + (rows.length > FEW && !all ? `<button class="more" data-more>Show all ${rows.length}</button>` : '');
+  const [title, note] = KINDS.get(kind), R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1];
+  $('#s-say').innerHTML = `The market is ${mood(up).toLowerCase()}. ${up ? '“Good to trade” means that a stock fits the rules, not that it will win.' : 'Even the best setups are better left alone until it turns.'}`;
+  if (!$('#s-tabs a')) $('#s-tabs div').innerHTML = [...KINDS].map(([k, [name]]) => `<a href="#setups/${slug(k)}" data-kind="${k}">${name}<small></small></a>`).join('');
+  for (const a of $$('#s-tabs a')) { const k = a.dataset.kind; a.lastChild.textContent = k === 'swing' ? '' : num(listOf(k).length); k === kind ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
+  $('#s-title').textContent = title; $('#s-note').textContent = note(R); rules();
+  const few = all || listOf(kind).length <= FEW + 2; rows = listOf(kind).map(r => S.get(r.t)); if (by) rows.sort((a, b) => by(a) - by(b)); $('#s-tools').hidden = !rows.length;
+  $('#s-sort span').textContent = SORTS[sort][0]; $('#s-list').classList.toggle('still', !!quiet);
+  $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || `<li class="empty">${kind === 'swing' ? 'No stock passes every rule today. That is common in a weak market.' : 'No stock is in this list today.'}</li>`;
+  $('#s-more').hidden = few; $('#s-more').textContent = `Show all ${rows.length}`;
 }
+$('#s-sort select').innerHTML = Object.entries(SORTS).map(([k, [name]]) => `<option value="${k}">${name}</option>`).join('');
+$('#s-sort select').onchange = e => { sort = e.target.value; setups() };
 function rules() {
-  const R = P.meta.rules, traded = `price of $${R.MIN_PRICE} to $${R.MAX_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`;
-  $('#s-rules').innerHTML = kind === 'swing' ? `<p>${P.meta.passed} of ${num(P.meta.shown)} stocks priced $${R.MIN_PRICE} to $${R.MAX_PRICE} pass all of these today, and the ${P.swing.length} best are shown:</p><ul><li>RS rating of ${R.MIN_RS} or more, and a 1, 3 or 6-month gain in the top ${100 - R.MIN_MOMENTUM}%</li><li>Above its 50 and 200 SMA, with the 50 rising and above the 200, and holding near or above the 21 EMA</li><li>Within ${R.MAX_FROM_HIGH}% of its 52-week high, and less than ${R.EXTENDED_ADR} average daily ranges (ADRs) above the 50 SMA</li><li>ADR of at least ${R.MIN_ADR}%, ${traded}</li><li>No more than ${R.MAX_TO_BUY} ADRs below its buy point</li></ul><p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p><p>They are ordered by strength, closeness to the buy point, tightness, quiet volume and industry group. The list has not been tested for profit, so use it to find charts, not as signals.</p>`
-    : `<p>Every stock here has a ${traded}. ${{breakout: `Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA. A range is tight if it held within 2 average daily ranges for 5 to 15 days.`, inside: `Strong means an RS rating of ${R.MIN_RS} or more and a price above the 21 EMA and 50 SMA.`}[kind] || ''}</p><p>${['breakout', 'gap'].includes(kind) ? 'The newest come first, then the strongest.' : 'The strongest come first.'} These setups have not been tested for profit, so use them to find charts, not as signals.</p>`;
+  const R = P.meta.rules, traded = `a price of $${R.MIN_PRICE} to $${R.MAX_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`, trend = 'Above its 50 and 200 SMA, with the 50 rising and above the 200', moves = `Average daily range (ADR) of at least ${R.MIN_ADR}%, ${traded}`;
+  const list = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`, point = '<p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p>';
+  $('#s-rules').innerHTML = {
+    swing: () => `<p>${P.meta.passed} of ${num(P.meta.shown)} stocks priced $${R.MIN_PRICE} to $${R.MAX_PRICE} pass all of these today, and the ${P.swing.length} best are shown:</p>${list([`RS rating of ${R.MIN_RS} or more, and a 1, 3 or 6-month gain in the top ${100 - R.MIN_MOMENTUM}%`, `${trend}, and holding near or above the 21 EMA`, `Within ${R.MAX_FROM_HIGH}% of its 52-week high, and less than ${R.EXTENDED_ADR} ADRs above the 50 SMA`, moves, `No more than ${R.MAX_TO_BUY} ADRs below its buy point`])}${point}<p>They are picked by strength, closeness to the buy point, tightness, quiet volume and industry.</p>`,
+    leader: () => `<p>Every stock here passes all of these:</p>${list([`RS rating of ${R.LEADER_RS} or more, in one of the strongest ${100 - R.LEADER_GROUP}% of industries by the average RS rating of their stocks`, trend, `Within ${R.LEADER_FROM_HIGH}% of its 52-week high`, moves])}`,
+    near: () => `<p>Every stock here passes all of these:</p>${list([`Gained ${R.NEAR_CLIMB}% or more within 3 months, and rested for ${R.BASE_MIN_BARS} to ${R.LONG_BASE} trading days since its high`, `No more than ${R.NEAR_TO_BUY} ADR to go to its buy point`, `RS rating of ${R.BREAKOUT_MIN_RS} or more, above its 50 SMA, and holding near or above the 21 EMA`, moves])}${point}`,
+    breakout: () => `<p>Every stock here has ${traded}. Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA. A range is tight if it held within 2 average daily ranges for 5 to 15 days.</p>`,
+    inside: () => `<p>Every stock here has ${traded}. Strong means an RS rating of ${R.MIN_RS} or more and a price above the 21 EMA and 50 SMA.</p>`,
+  }[kind]?.() ?? `<p>Every stock here has ${traded}.</p>`;
+  $('#s-writeups').innerHTML = `<p>They are written from prices and Yahoo’s earnings figures each time the page updates, and don’t read the news. A filled dot counts in the stock’s favour. “Good to trade” means an uptrend, an RS rating of ${R.MIN_RS} or more or a recent gap, an ADR of at least ${R.MIN_ADR}%, no more than ${R.MAX_TO_BUY} ADRs to the buy point, no earnings report within ${R.REPORT_DAYS} days, and a bullish market.</p>
+    <p>When a breakout is likely comes from 160,000 past cases since 2022. It is the time by which at least half of the strong stocks that close to their buy point had closed above it. Of those that did, 57% were still above it two weeks later.</p>
+    <p>Breaking out is not the same as making money. In a test on five years of prices, buying breakouts by fixed rules won fewer than 1 in 3 trades and lost money, and episodic pivots about broke even. So use the lists to find charts, not as signals.</p>`;
 }
 
 // ---------- leading and lagging ----------
@@ -290,15 +298,17 @@ let card = null, deck = [];
 $('#c-prev').innerHTML = icon('M15 5l-7 7 7 7'); $('#c-next').innerHTML = icon('M9 5l7 7-7 7'); $('#c-close').innerHTML = icon('M6 6l12 12M18 6L6 18');
 seg($('#c-frame'), ['Daily', 'Weekly'], 'Daily', f => { candles.frame = f; candles.draw() }); seg($('#c-range'), Object.keys(RANGES), '6M', r => { candles.range = r; candles.zoom() });
 function openCard(t, tickers) {
-  const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const pick = P.swing.find(r => r.t === t), i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
+  const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const n = P.notes[t], i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
   const hits = Object.entries(P.setups).flatMap(([k, l]) => l.filter(r => r.t === t).map(r => [k, r])), broke = hits.find(([, r]) => r.level)?.[1].level;
-  const tags = (pick ? tag(pick.status) : '') + hits.map(([k, r]) => tag({breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader', inside: 'Inside day'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
+  const tags = hits.map(([k, r]) => tag({leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader', inside: 'Inside day'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
   $('#c-name').innerHTML = s.kind === 'index' ? esc(s.name) : `${esc(t)}<span>${esc(s.name)}</span>`;
-  $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${s.group ? `<span>${esc(s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
-  const small = (v, x) => `${v} <small>${x}</small>`, facts = s.kind === 'stock'
-    ? [['Buy point', s.buy == null ? none : small(price(s.buy), buyGap(s))], ['Against SPY', small(pct(s.m3), '3 months')], ['RS rating', s.rs ?? 'n/a'], ['Daily range', s.adr == null ? 'n/a' : s.adr.toFixed(1) + '%'], [P.meta.live ? 'Est. volume' : 'Volume', s.volx == null ? 'n/a' : small(s.volx.toFixed(1) + '×', 'usual')], ['Earnings', !s.earnings ? '<span class="mute">Not checked</span>' : daysTo(s.earnings) >= 0 && daysTo(s.earnings) <= SOON ? small(day(s.earnings), ['today', 'tomorrow'][daysTo(s.earnings)] || `in ${daysTo(s.earnings)} days`) : day(s.earnings)]]
+  $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${n?.does || s.group ? `<span>${esc(n?.does || s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
+  const small = (v, x) => `${v} <small>${x}</small>`, left = daysTo(s.earnings), facts = s.kind === 'stock'
+    ? [['Buy point', s.buy == null ? none : small(price(s.buy), buyGap(s))], ...n ? [['Next report', left == null || left < 0 ? '<span class="mute">Not known</span>' : left <= P.meta.rules.REPORT_DAYS ? small(day(s.earnings), ['today', 'tomorrow'][left] || `in ${left} days`) : day(s.earnings)]] : [['Against SPY', small(pct(s.m3), '3 months')], ['RS rating', s.rs ?? 'n/a']],
+      ['Daily range', s.adr == null ? 'n/a' : s.adr.toFixed(1) + '%'], [P.meta.live ? 'Est. volume' : 'Volume', s.volx == null ? 'n/a' : small(s.volx.toFixed(1) + '×', 'usual')]]
     : [...(s.m3 == null ? [] : [['Against SPY', small(pct(s.m3), '3 months')]]), ...AVGS.map(k => ['From ' + k, pct(s[k])])];
   $('#c-facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#c-both').classList.toggle('noted', !!n); $('#c-say').innerHTML = n ? say(n) : ''; $('#c-parts').innerHTML = n ? parts(n, true) : '';
   if (!$('#card').open) { $('#card').showModal(); $('#card').focus() } candles.show(t, [[s.buy, 'Buy point', '#fff'], [broke, 'Breakout', '#a6a6a6']]); if (many) for (const n of [deck[i + 1], deck[i - 1]]) if (n) bars(n).catch(() => {});
 }
 const step = by => { const i = deck.indexOf(card); if (deck.length > 1) openCard(deck[(i + by + deck.length) % deck.length]) };
@@ -336,8 +346,11 @@ const TITLES = {environment: 'Market environment', setups: 'Setups', leading: 'L
 const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', stocks: 'setups', swing: 'setups', top: 'setups', scanner: 'setups', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
 let page = null;
 function route() {
-  let h = location.hash.slice(1); h = OLD[h] || h; const next = h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
-  document.documentElement.classList.toggle('home', page === 'home'); document.title = page === 'home' ? 'Market Portal' : TITLES[page] + ', Market Portal';
+  let [h, tab] = location.hash.slice(1).split('/'); h = OLD[h] || h; const next = h in TITLES ? h : 'home', list = next === 'setups' ? [...KINDS.keys()].find(k => slug(k) === tab) || 'swing' : kind, turned = list !== kind;
+  if (turned) { kind = list; all = false; if (P) setups() }
+  document.title = next === 'home' ? 'Market Portal' : (next === 'setups' && kind !== 'swing' ? KINDS.get(kind)[0] : TITLES[next]) + ', Market Portal';
+  if (next === page) { if (turned) toTab(); return } page = next; tip.hidden = true;
+  document.documentElement.classList.toggle('home', page === 'home');
   for (const id in TITLES) { $('#v-' + id).hidden = id !== page; const a = $(`#pages [href="#${id}"]`); id === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
   scrollTo(0, 0);
   if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
@@ -345,18 +358,21 @@ function route() {
 }
 addEventListener('hashchange', route);
 // Charts are drawn when their page is showing, because they need its real size.
-function visible() { if (page === 'environment') { panels.forEach(plot); sizeFlow() } }
+function visible() { if (page === 'environment') { panels.forEach(plot); sizeFlow() } if (page === 'setups') toTab(true) }
+// Brings the tab that is showing into view, and its list to the top once the tabs have stuck there.
+function toTab(quiet) {
+  const nav = $('#s-tabs div'), a = $('[aria-current]', nav); if (!a) return; nav.scrollTo({left: a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: quiet || calm ? 'auto' : 'smooth'});
+  if (!quiet) { const head = $('#v-setups .head'), top = head.offsetTop + head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) - parseFloat(getComputedStyle($('#s-tabs')).top); if (scrollY > top) scrollTo(0, top) }
+}
 
 // ---------- clicks and keys anywhere ----------
 document.addEventListener('click', async e => {
-  const b = e.target.closest('button,a,tr[data-t]'); if (!b) return;
-  if (b.dataset.kind) { if (b.dataset.kind !== kind) { kind = b.dataset.kind; sort = null; all = false; setups(); $(`[data-kind="${kind}"]`).focus({preventScroll: true}) } return }
-  if ('more' in b.dataset) { all = true; return setups(true) }
-  if (b.dataset.sort) { const k = b.dataset.sort; if (sort === k) asc = !asc; else { sort = k; asc = !!COLS[k].asc } setups(); return $(`[data-sort="${k}"]`).focus({preventScroll: true}) }
+  const b = e.target.closest('button,a,li[data-t]'); if (!b) return;
+  if (b.id === 's-more') { all = true; setups(true); return $$('#s-list h3 button')[FEW].focus({preventScroll: true}) }
   if (b.id === 's-copy') { try { await navigator.clipboard.writeText(rows.map(s => s.t).join(',')); toast(`Copied ${plural(rows.length, 'ticker')}, ready to paste into TradingView`) } catch { toast('This browser blocked copying') } return }
-  const open = b.dataset.open || b.closest('tr')?.dataset.t; if (!open || b.tagName === 'A') return; tip.hidden = true; const box = b.closest('.sides>div,#flow,#e-indexes');
+  const open = b.dataset.open || b.dataset.t; if (!open || b.dataset.t && getSelection().toString()) return; tip.hidden = true; const box = b.closest('.sides>div,#flow,#e-indexes');
   $('#card').style.transformOrigin = `${e.clientX || innerWidth / 2}px ${e.clientY || innerHeight / 2}px`;
-  openCard(open, b.closest('#s-table') ? rows.map(s => s.t) : box ? $$('[data-open]', box).map(x => x.dataset.open) : [open]);
+  openCard(open, b.closest('#s-list') ? rows.map(s => s.t) : box ? $$('[data-open]', box).map(x => x.dataset.open) : [open]);
 });
 document.addEventListener('pointerover', e => { const i = e.target.closest?.('[data-tip]'); if (i) showTip(e, i); else tip.hidden = true });
 addEventListener('keydown', e => {

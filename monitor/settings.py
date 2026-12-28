@@ -22,6 +22,8 @@ DIST_WINDOW = 25         # sessions before one expires
 DIST_RALLY = 5.0         # % rise above that day's close that also expires it
 FTD_CORRECTION = 5.0     # % fall needed before a follow-through day means anything
 FTD_GAIN = 1.25          # % gain, on higher volume, day 4 of the rally or later
+BULLISH_ABOVE = 3        # an index is bullish above this many of its four averages
+BULLISH_BREADTH = 50     # % of stocks above their 50 SMA. The market goes with two of these three signs: both indexes and this
 
 # Budget: the page only has stocks priced in this range. Ratings and breadth still compare all stocks.
 MIN_PRICE = 10.0
@@ -35,6 +37,7 @@ MIN_MOMENTUM = 85         # best of the 1, 3 and 6-month gain percentiles
 MAX_FROM_HIGH = 20.0      # % below the 52-week high
 MAX_TO_BUY = 2.0          # ADRs below the buy point
 MAX_PAST_BUY = 1.0        # ADRs above it, for a stock breaking out today
+AT_BUY = 0.5              # ADRs below it that still count as at the buy point
 
 # Buy points
 BASE_WINDOW = 50          # how far back to look for the high of a base
@@ -45,10 +48,26 @@ EXTENDED_ADR = 7.0        # ADRs above the 50 SMA
 
 # Setups
 BREAKOUT_VOLUME = 1.3     # times the 50-day average
-BREAKOUT_DAYS = 3
+BREAKOUT_DAYS = 5
 BREAKOUT_MIN_RS = 70
 LONG_BASE = 42            # trading days (2 months). Breakouts from longer bases are left out
 GAP_PCT = 8.0             # episodic pivot: gap at the open, in %
 GAP_VOLUME = 2.5
-GAP_DAYS = 5
+GAP_DAYS = 15
 MOMENTUM_TOP = 97         # percentile
+
+# Market leaders: the trend and daily range of the swing list, and these
+LEADER_RS = 85
+LEADER_GROUP = 80         # percentile of its industry, by the average RS rating of its stocks
+LEADER_FROM_HIGH = 15.0   # % below the 52-week high
+
+# Near breakout: a fast run, then a rest of 1 week to 2 months, now this close to the buy point
+NEAR_CLIMB = 30.0         # % gained within 3 months, up to the high it is resting from
+NEAR_TO_BUY = 1.0         # ADRs below the buy point
+
+# Write-ups
+REPORT_DAYS = 14          # an earnings report this close can fall inside a swing trade
+QUIET_ADR = 1.0           # %, over 10 days. A strong stock that moves less than this has usually agreed to a takeover
+WEAK_RS = 70              # below this a stock is one to skip
+STRONG_TREND = 10.0       # % gained in 6 months, with the averages in order, for a strong uptrend
+GOOD_GROWTH = 5.0         # % growth in profit a share that counts in a stock's favour
