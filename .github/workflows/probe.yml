@@ -1,0 +1,50 @@
+# Temporary: checks which earnings figures Yahoo gives to GitHub's machines. Removed again before this branch is merged.
+name: Check earnings data (temporary)
+on:
+  push:
+    branches: [claude/project-thread-2mj3mf]
+    paths: [.github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - run: |
+          cat > probe.py <<'P'
+          import time, collections, logging
+          from concurrent.futures import ThreadPoolExecutor
+          import yfinance as yf
+          from monitor import data, settings as s
+          t0 = time.time()
+          info, etfs = data.members(), data.sectors()
+          px = data.download(list(dict.fromkeys(["SPY", *etfs, *info])))
+          print(f"prices for {len(px['Close'].columns)} tickers in {time.time() - t0:.0f}s")
+          some = [t for t in info if t in px["Close"] and 10 <= px["Close"][t].dropna().iloc[-1] <= 132][::9][:90]
+          HOW = {"dates": lambda t: len(yf.Ticker(t).get_earnings_dates(limit=9)),
+                 "info": lambda t: yf.Ticker(t).info["revenueGrowth"],
+                 "calendar": lambda t: yf.Ticker(t).calendar["Earnings Date"][0],
+                 "history": lambda t: len(yf.Ticker(t).earnings_history)}
+          def ask(job):
+              how, t = job
+              t1 = time.time()
+              try:
+                  return how, t, HOW[how](t), "", time.time() - t1
+              except Exception as e:
+                  return how, t, None, f"{type(e).__name__}: {str(e)[:90]}", time.time() - t1
+          for how, threads, part in (("dates", 3, some[:30]), ("info", 3, some[:30]), ("calendar", 3, some[:30]), ("history", 3, some[:30]), ("dates", 6, some[30:]), ("info", 6, some[30:])):
+              t1 = time.time()
+              with ThreadPoolExecutor(threads) as pool:
+                  got = list(pool.map(ask, [(how, t) for t in part]))
+              good = [g for g in got if g[2] is not None]
+              print(f"{how} with {threads} threads: {len(good)} of {len(got)} in {time.time() - t1:.0f}s, {sum(g[4] for g in got) / len(got):.2f}s each", collections.Counter(g[3] for g in got if g[3]).most_common(3), good[:3])
+          P
+          python probe.py
