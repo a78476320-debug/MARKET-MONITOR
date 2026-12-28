@@ -182,22 +182,17 @@ const point = b => { flow.rows.forEach(r => r.hot = r.el === b); if (calm) paint
 $('#flow').addEventListener('pointerover', e => point(e.pointerType === 'mouse' ? e.target.closest('button') : null)); $('#flow').addEventListener('pointerleave', () => point(null));
 
 // ---------- setups ----------
-// Each setup is a page of its own: a list of stocks, with a write-up under every one. Its address is its name: #market-leaders. The menu lists them all, each with a drawing and a few words.
+// Two pages in the menu, each with a switch between its lists of stocks. A list's address is its name: #market-leaders.
 const KINDS = new Map([
-  ['gap', {name: 'Episodic pivots', short: 'Gapped up on heavy volume', icon: 'M5.8 10.6v1.6M5.8 16.2v1.4M3.9 12.2h3.8v4H3.9ZM14.2 2.4v1.5M14.2 7.9v1.6M12.3 3.9h3.8v4h-3.8Z',
-    note: R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} trading days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`}],
-  ['breakout', {name: 'Breakouts', short: 'Through a buy point, on volume', icon: 'M2.5 11h4.3M12.9 11h4.6M4.6 16.6 15.4 4.2M10.8 3.7l4.9.2.2 4.9',
-    note: R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`}],
-  ['near', {name: 'Near breakouts', short: 'Resting under a buy point', icon: 'M2.5 5h2.2M7.1 5h2.2M11.7 5h2.2M16.3 5h1.2M2.5 16.5 6.6 9l2.6 2.6 2.6-3 2.4 1.8 3.3-2.6',
-    note: R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`}],
-  ['leader', {name: 'Market leaders', short: 'Best of the top industries', icon: 'M3 16.4h14M3 5.9l3.5 3.3L10 3.8l3.5 5.4L17 5.9l-1.4 7.4H4.4Z',
-    note: R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`}],
-  ['momentum', {name: 'Momentum leaders', short: 'The fastest risers', icon: 'M11.4 2.5 4.6 11.3h4.8l-.8 6.2 6.8-8.8h-4.8Z',
-    note: R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`}],
+  ['gap', ['Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} trading days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`]],
+  ['breakout', ['Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`]],
+  ['near', ['Near breakouts', R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`]],
+  ['momentum', ['Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`]],
+  ['leader', ['Market leaders', R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`]],
 ]);
-const slug = k => KINDS.get(k).name.toLowerCase().replaceAll(' ', '-');
-$('#m-setups').insertAdjacentHTML('beforeend', [...KINDS].map(([k, {name, short, icon}]) =>
-  `<a href="#${slug(k)}" data-kind="${k}" aria-describedby="in-${k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${icon}"/></svg><b>${name}</b><small></small><span class="in" id="in-${k}"><span><i>${short}</i></span></span></a>`).join(''));
+const PAGES = {'Qullamaggie setups': ['gap', 'breakout', 'near'], 'Momentum & market leaders': ['momentum', 'leader']};
+const slug = k => KINDS.get(k)[0].toLowerCase().replaceAll(' ', '-');
+$('#s-kind').innerHTML = [...KINDS].map(([k, [name]]) => `<a href="#${slug(k)}" data-kind="${k}">${name}<small></small></a>`).join('');
 const SORTS = {
   best: ['Best first'], rs: ['Strongest first', s => -s.rs], near: ['Closest to its buy point', s => s.to_buy == null ? Infinity : Math.abs(s.to_buy)],
   day: ['Best day first', s => -s.day], report: ['Next to report', s => s.earnings ? at(s.earnings) : Infinity],
@@ -215,10 +210,10 @@ function stock(s, i) {
     <div class="px"><span class="${flash(s)}">${price(s.last)}</span>${pct(s.day)}${mini(P.minis[s.t])}</div></div><div><div class="say">${say(n)}</div><ul class="parts">${parts(n)}</ul></div></li>`;
 }
 function setups(quiet) {
-  const R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1], order = [...KINDS.keys()], next = order[(order.indexOf(kind) + 1) % order.length];
+  const R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1];
   $('#s-say').innerHTML = `The market is ${mood(up).toLowerCase()}. ${up ? '“Good to trade” means that a stock fits the rules, not that it will win.' : 'Even the best setups are better left alone until it turns.'}`;
-  for (const a of $$('#m-setups a')) $('small', a).textContent = num(P.setups[a.dataset.kind].length);
-  $('#s-note').textContent = KINDS.get(kind).note(R); $('#s-next').href = '#' + slug(next); $('#s-next').textContent = 'Next: ' + KINDS.get(next).name; rules();
+  for (const a of $$('#s-kind a')) a.lastChild.textContent = num(P.setups[a.dataset.kind].length);
+  $('#s-note').textContent = KINDS.get(kind)[1](R); rules();
   rows = P.setups[kind].map(r => S.get(r.t)); const few = all || rows.length <= FEW + 2; if (by) rows.sort((a, b) => by(a) - by(b)); $('#s-tools').hidden = !rows.length;
   $('#s-sort span').textContent = SORTS[sort][0]; $('#s-list').classList.toggle('still', !!quiet);
   $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || '<li class="empty">No stock is in this list today.</li>';
@@ -353,11 +348,14 @@ const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': '
 let page = null;
 function route() {
   let h = location.hash.slice(1).replace(/^setups\//, ''); h = OLD[h] || h; const list = [...KINDS.keys()].find(k => slug(k) === h), next = list || h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
-  const title = list ? KINDS.get(list).name : TITLES[page], view = list ? 'setups' : page;
-  document.documentElement.classList.toggle('home', page === 'home'); document.title = title ? title + ', Market Portal' : 'Market Portal';
+  const [title, lists] = Object.entries(PAGES).find(([, l]) => l.includes(list)) ?? [TITLES[page]], view = list ? 'setups' : page, link = '#' + (list ? slug(lists[0]) : page);
+  document.documentElement.classList.toggle('home', page === 'home'); document.title = title ? `${list ? KINDS.get(list)[0] : title}, Market Portal` : 'Market Portal';
   for (const id of ['environment', 'setups', 'leading']) $('#v-' + id).hidden = id !== view;
-  for (const a of $$('#pages a')) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  if (list) { kind = list; all = false; $('#s-title').textContent = title; if (P) setups() }
+  for (const a of $$('#pages a')) a.hash === link ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  if (list) {
+    kind = list; all = false; $('#s-title').textContent = title; if (P) setups();
+    for (const a of $$('#s-kind a')) { a.hidden = !lists.includes(a.dataset.kind); a.dataset.kind === kind ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
+  }
   scrollTo(0, 0);
   if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
   if (P) visible();
