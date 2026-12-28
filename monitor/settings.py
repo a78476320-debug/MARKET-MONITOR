@@ -25,7 +25,7 @@ FTD_GAIN = 1.25          # % gain, on higher volume, day 4 of the rally or later
 
 # Budget: the page only has stocks priced in this range. Ratings and breadth still compare all stocks.
 MIN_PRICE = 10.0
-MAX_PRICE = 60.0
+MAX_PRICE = 132.0
 
 # Top swing trading stocks: every one of these must be true, and the price in budget
 MIN_DOLLAR_VOLUME = 10e6  # average per day, 20 days

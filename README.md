@@ -31,7 +31,7 @@ python -m pytest -q
 
 An index is bullish above at least three of its four averages. The market goes with two of three signs: the Nasdaq 100, the S&P 500, and whether more than half of all stocks are above their 50 SMA.
 
-The page only has stocks priced $10 to $60. RS ratings, industry ranks and the share of stocks above their 50 SMA still use all of them.
+The page only has stocks priced $10 to $132. RS ratings, industry ranks and the share of stocks above their 50 SMA still use all of them.
 
 The lists have not been tested for profit. They are for finding charts, not for signals.
 
