@@ -197,17 +197,11 @@ def test_episodic_pivot():
     assert "gap" not in find(close, start=start, volume=volume)
 
 
-def test_momentum_and_inside_day():
+def test_momentum_leader():
     close = np.linspace(80, 100, 80)
     high, low = close + 1, close - 1
     assert find(close, high, low, mom=98) == {"momentum": {}}
     assert find(close, high, low, mom=98, **{"50 SMA": -1.0}) == {}
-    h, l = high.copy(), low.copy()
-    h[-1], l[-1] = h[-2] - .1, l[-2] + .1
-    assert find(close, h, l) == {"inside": {}}
-    assert find(close, h, l, rs=70) == find(close, h, l, **{"21 EMA": -1.0}) == {}
-    l[-1] = l[-2] - .1                                        # went lower than yesterday
-    assert find(close, h, l) == {}
 
 
 @pytest.mark.parametrize("cheap", [{"last": 4.0}, {"dollars": 5e6}, {"traded": False}])
@@ -216,10 +210,10 @@ def test_no_setups_in_stocks_that_barely_trade(cheap):
 
 
 def test_setups_list_the_newest_first_then_the_strongest():
-    df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "inside": {}}, {"inside": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
+    df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "momentum": {}}, {"momentum": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
     lists = stocks.setup_lists(df)
     assert [r["t"] for r in lists["gap"]] == ["C", "A", "B"] and lists["gap"][1] == {"t": "A", "ago": 0, "gap": 9.0}
-    assert lists["inside"] == [{"t": "B"}, {"t": "C"}] and lists["breakout"] == []
+    assert lists["momentum"] == [{"t": "B"}, {"t": "C"}] and lists["breakout"] == []
 
 
 # ---------- market leaders, and stocks near a breakout ----------
@@ -392,11 +386,11 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     assert len(page["main"]) == 11 and set(page["main"]) <= set(page["sectors"])
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
     assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
-    listed = {r["t"] for r in page["swing"]} | {r["t"] for rows in page["setups"].values() for r in rows}
-    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum", "inside"]
+    listed = {r["t"] for rows in page["setups"].values() for r in rows}
+    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum"]
     assert set(page["notes"]) == listed | set(page["leaders"]["stocks"]["leading"]) | set(page["leaders"]["stocks"]["lagging"])
     assert list(page["earnings"].values()) == [dt.date(2026, 1, 20)] and len(page["market"]["signs"]) == 3
-    for rows in (page["swing"], *page["setups"].values()):      # the ones to trade now come first
+    for rows in page["setups"].values():      # the ones to trade now come first
         assert [writeup.ORDER.index(page["notes"][r["t"]]["verdict"]) for r in rows] == sorted(writeup.ORDER.index(page["notes"][r["t"]]["verdict"]) for r in rows)
     assert all(n["does"] == ("Makes <b>tools</b>" if t == "S1" else info[t]["group"]) for t, n in page["notes"].items())      # a company without a line gets its industry
     monkeypatch.setattr(build, "SITE", tmp_path / "site")
@@ -433,7 +427,7 @@ def test_page_only_has_stocks_in_budget(world):
     budget = {t for t in info if s.MIN_PRICE <= last[t] <= s.MAX_PRICE}
     assert 0 < len(budget) < len(info)
     assert {r[0] for r in page["stocks"]["rows"]} == budget == set(charted) & set(info)
-    listed = [r["t"] for rows in (page["swing"], *page["setups"].values()) for r in rows]
+    listed = [r["t"] for rows in page["setups"].values() for r in rows]
     assert {*listed, *page["leaders"]["stocks"]["leading"], *page["leaders"]["stocks"]["lagging"]} <= budget
     assert (page["meta"]["stocks"], page["meta"]["shown"]) == (len(info), len(budget))
     df = stocks.measure({k: v[list(info)] for k, v in px.items()}, px["Close"][s.BENCHMARK], info)
@@ -452,11 +446,12 @@ def test_page_builds_with_a_stock_listed_two_months_ago(world):
     assert "S1" in {r["t"] for r in page["setups"]["gap"]} and page["notes"]["S1"]["verdict"] == "Wait"
 
 
-def test_page_builds_when_no_stock_makes_the_swing_list(world, monkeypatch):
+def test_page_builds_when_no_stock_is_in_a_setup(world, monkeypatch):
     px, info, etfs = world
-    monkeypatch.setattr(s, "MIN_RS", 100)
+    for name in ("LEADER_RS", "BREAKOUT_MIN_RS", "MOMENTUM_TOP", "GAP_PCT"):
+        monkeypatch.setattr(s, name, 101)
     page, _ = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
-    assert page["swing"] == [] and page["meta"]["passed"] == 0
+    assert not any(page["setups"].values()) and page["minis"] == {} and len(page["notes"]) == 2 * s.TOP_LEADERS
 
 
 # ---------- downloads ----------

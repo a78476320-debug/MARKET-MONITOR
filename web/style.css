@@ -133,7 +133,7 @@ dialog>header{display:flex;justify-content:space-between;gap:20px;margin-bottom:
  #c-sub .tag{display:none}.noted #c-facts{grid-template-columns:repeat(4,auto);justify-content:space-between}
  .sides button{grid-template-columns:minmax(0,1fr) 84px 78px;gap:12px}.sides b{font-size:16px}.sides .v{font-size:18px}
  dialog{width:100vw;max-height:100dvh;height:100dvh;margin:0;border:0;border-radius:0;padding:16px}dialog>header{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-bottom:12px}dialog>header>div:first-child{display:contents}.tools{grid-area:1/2}#c-sub{grid-column:1/-1;margin-top:8px}#c-name span{display:block;margin:2px 0 0}#c-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#c-facts dd{font-size:16px}#c-facts small{display:block;margin:0}.lwc{height:clamp(300px,calc(100dvh - 350px),520px)}}
-@media(max-height:460px) and (hover:none){#pages .in,#m-setups p{display:none}#pages a,#m-setups a{padding-block:5px}}
+@media(max-height:460px) and (hover:none){#pages .in{display:none}#pages a,#m-setups a{padding-block:5px}}
 @media(max-height:460px){#note{gap:0 24px;padding-bottom:8px;font-size:11px;line-height:1.35}}
 @media(max-width:385px){.ix .now small{display:block;margin:0}}
 @media(max-width:340px){#note{font-size:11px}.avgs{gap:4px}.avgs li{font-size:12px}.avgs span{padding-left:14px}.cap .seg button{padding:0 9px}}

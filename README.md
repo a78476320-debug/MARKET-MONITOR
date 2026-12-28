@@ -18,7 +18,6 @@ python -m pytest -q
 | The words and verdicts of the write-ups | `monitor/writeup.py` |
 | What each company does, in one line | `companies.csv` |
 | The 41 sector ETFs | `sectors.csv` |
-| How the swing score is weighted | `swing_list` in `monitor/stocks.py` |
 | The setups pages: their order, names, texts and drawings in the menu | `KINDS` and `rules` in `web/app.js` |
 | Greetings on the front page | `GREETINGS` in `web/app.js` |
 | The three golds | `--up`, `--down` and `--buy` in `web/style.css` |
@@ -29,7 +28,7 @@ python -m pytest -q
 
 - **Front page**: North America at night, made of dots, beside the name, a greeting and what the two indexes did today.
 - **Market environment**: whether the market is bullish or bearish, and the Nasdaq 100 and S&P 500 against their 10 and 21 EMA and 50 and 200 SMA, with distribution and follow-through days, beside the 11 sectors against SPY.
-- **Setups**: a page each for the top 10 swing stocks, market leaders, momentum leaders, stocks near a breakout, breakouts, episodic pivots and inside days, all in the menu. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
+- **Qullamaggie setups**: a page each for episodic pivots, breakouts, near breakouts, market leaders and momentum leaders, all in the menu. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
 - **Leading & lagging**: the strongest and weakest sectors and stocks against SPY over 3 months.
 
 An index is bullish above at least three of its four averages. The market goes with two of three signs: the Nasdaq 100, the S&P 500, and whether more than half of all stocks are above their 50 SMA.

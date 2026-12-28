@@ -72,7 +72,6 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
     group_of = lambda tickers: {k: v[[t for t in tickers if t in close.columns]] for k, v in px.items()}
     members = group_of(info)
     df = stocks.measure(members, bench, info, share, live).sort_values("dollars", ascending=False)   # the search offers the most traded first
-    swing, passed = stocks.swing_list(df)
     shown = df[stocks.in_budget(df)]        # ratings, industry ranks and breadth use every stock, the page only has these
     groups = stocks.industries(df)
     setups = {"leader": stocks.market_leaders(shown, groups), "near": stocks.near_breakout(shown), **stocks.setup_lists(shown)}
@@ -86,7 +85,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
 
     leaders = {"sectors": stocks.leaders(ahead), "stocks": stocks.leaders(shown.m3[stocks.liquid(shown)])}
     extremes = [*leaders["stocks"]["leading"], *leaders["stocks"]["lagging"]]
-    listed = list(dict.fromkeys([*swing.index, *(r["t"] for rows in setups.values() for r in rows)]))
+    listed = list(dict.fromkeys(r["t"] for rows in setups.values() for r in rows))
     shortlist = list(dict.fromkeys([*listed, *extremes]))   # these get a write-up. Earnings are asked for one stock at a time, so not for all
     drawn = dict.fromkeys([*leaders["sectors"]["leading"], *leaders["sectors"]["lagging"]])
     paths = fund_paths[list(drawn)].join(calc.against(close[extremes], bench))
@@ -110,14 +109,14 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
     page = {
         "meta": {"through": close.index[-1], "built": utc(dt.datetime.now(dt.timezone.utc)), "live": live,
                  "closes": utc(closes.tz_convert("UTC")) if live else None,      # after this the page no longer says the market is open
-                 "stocks": len(df), "shown": len(shown), "wanted": len(info), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
-                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MAX_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH", "MAX_TO_BUY",
-                                                     "EXTENDED_ADR", "BREAKOUT_VOLUME", "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT",
-                                                     "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP", "LEADER_RS", "LEADER_GROUP", "LEADER_FROM_HIGH", "NEAR_CLIMB",
-                                                     "NEAR_TO_BUY", "BASE_MIN_BARS", "REPORT_DAYS", "BULLISH_ABOVE", "BULLISH_BREADTH")}},
+                 "stocks": len(df), "shown": len(shown), "wanted": len(info), "averages": [list(a) for a in s.AVERAGES],
+                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MAX_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MAX_TO_BUY", "BREAKOUT_VOLUME",
+                                                     "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT", "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP",
+                                                     "LEADER_RS", "LEADER_GROUP", "LEADER_FROM_HIGH", "NEAR_CLIMB", "NEAR_TO_BUY", "BASE_MIN_BARS",
+                                                     "REPORT_DAYS", "BULLISH_ABOVE", "BULLISH_BREADTH")}},
         "market": {"indexes": indexes, "breadth": breadth, "signs": signs},
         "main": [t for t in funds if t.startswith("XL")],       # the 11 sectors of the S&P 500
-        "swing": first([{"t": t} for t in swing.index]), "setups": {k: first(rows) for k, rows in setups.items()}, "notes": notes,
+        "setups": {k: first(rows) for k, rows in setups.items()}, "notes": notes,
         "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
         "minis": {t: mini(px, t) for t in listed},
         "earnings": {t: r["next"] for t, r in said.items() if r["next"]},

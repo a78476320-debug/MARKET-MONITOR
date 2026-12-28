@@ -123,15 +123,13 @@ def find_setups(row, high, low, close, start, volx):
             break
     if row.mom >= s.MOMENTUM_TOP and above50:
         out["momentum"] = {}
-    if row.rs >= s.MIN_RS and above50 and row["21 EMA"] > 0 and high[-1] <= high[-2] and low[-1] >= low[-2]:
-        out["inside"] = {}
     return out
 
 
 def setup_lists(df):
     """Every stock in each setup: the newest first, then the strongest."""
     out = {}
-    for key in ("breakout", "gap", "momentum", "inside"):
+    for key in ("breakout", "gap", "momentum"):
         found = [(d[key].get("ago", 0), -rs, t, d[key]) for t, d, rs in zip(df.index, df.setups, df.rs) if key in d]
         out[key] = [{"t": t, **facts} for _, _, t, facts in sorted(found, key=lambda f: f[:3])]
     return out
@@ -181,6 +179,7 @@ def near_breakout(df):
 
 
 # ---------- top swing trading stocks ----------
+# The site no longer lists these. The record of paper trades, on a branch of its own, still scores them.
 
 def swing_list(df):
     """Leaders in an uptrend, close to a buy point. The filters are pass or fail; the score only sets the order."""
