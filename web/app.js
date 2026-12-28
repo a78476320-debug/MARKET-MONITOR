@@ -182,23 +182,22 @@ const point = b => { flow.rows.forEach(r => r.hot = r.el === b); if (calm) paint
 $('#flow').addEventListener('pointerover', e => point(e.pointerType === 'mouse' ? e.target.closest('button') : null)); $('#flow').addEventListener('pointerleave', () => point(null));
 
 // ---------- setups ----------
-// Each tab is one list of stocks, with a write-up under every stock. Its address is its name: #setups/market-leaders.
+// Two pages in the menu, each with a switch between its lists of stocks. A list's address is its name: #market-leaders.
 const KINDS = new Map([
-  ['swing', ['Top 10', () => 'The best leaders in an uptrend that are close to a buy point.']],
-  ['leader', ['Market leaders', R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`]],
-  ['momentum', ['Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`]],
-  ['near', ['Near breakout', R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`]],
-  ['breakout', ['Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`]],
   ['gap', ['Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} trading days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`]],
-  ['inside', ['Inside days', () => 'Strong stocks whose whole range today sits inside yesterday’s, a sign of tightening.']],
+  ['breakout', ['Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`]],
+  ['near', ['Near breakouts', R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`]],
+  ['momentum', ['Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`]],
+  ['leader', ['Market leaders', R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`]],
 ]);
+const PAGES = {'Qullamaggie setups': ['gap', 'breakout', 'near'], 'Momentum & market leaders': ['momentum', 'leader']};
 const slug = k => KINDS.get(k)[0].toLowerCase().replaceAll(' ', '-');
+$('#s-kind').innerHTML = [...KINDS].map(([k, [name]]) => `<a href="#${slug(k)}" data-kind="${k}">${name}<small></small></a>`).join('');
 const SORTS = {
   best: ['Best first'], rs: ['Strongest first', s => -s.rs], near: ['Closest to its buy point', s => s.to_buy == null ? Infinity : Math.abs(s.to_buy)],
   day: ['Best day first', s => -s.day], report: ['Next to report', s => s.earnings ? at(s.earnings) : Infinity],
 };
-const FEW = 10; let kind = 'swing', sort = 'best', all = false, rows = [];
-const listOf = k => k === 'swing' ? P.swing : P.setups[k];
+const FEW = 10; let kind = 'gap', sort = 'best', all = false, rows = [];
 const daysTo = d => d ? Math.round((at(d) - new Date().setHours(12, 0, 0, 0)) / 864e5) : null;
 const LOOK = {'Good to trade': 'good', 'Skip': 'line', 'At buy point': 'buy', 'Breaking out': 'line hot'}, tag = s => `<span class="tag ${LOOK[s] || ''}">${s}</span>`;
 const say = n => `<div>${tag(n.verdict)}${n.now ? tag(n.now) : ''}</div><p>${esc(n.say)}</p>`;
@@ -211,27 +210,25 @@ function stock(s, i) {
     <div class="px"><span class="${flash(s)}">${price(s.last)}</span>${pct(s.day)}${mini(P.minis[s.t])}</div></div><div><div class="say">${say(n)}</div><ul class="parts">${parts(n)}</ul></div></li>`;
 }
 function setups(quiet) {
-  const [title, note] = KINDS.get(kind), R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1];
+  const R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1];
   $('#s-say').innerHTML = `The market is ${mood(up).toLowerCase()}. ${up ? '“Good to trade” means that a stock fits the rules, not that it will win.' : 'Even the best setups are better left alone until it turns.'}`;
-  if (!$('#s-tabs a')) $('#s-tabs div').innerHTML = [...KINDS].map(([k, [name]]) => `<a href="#setups/${slug(k)}" data-kind="${k}">${name}<small></small></a>`).join('');
-  for (const a of $$('#s-tabs a')) { const k = a.dataset.kind; a.lastChild.textContent = k === 'swing' ? '' : num(listOf(k).length); k === kind ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
-  $('#s-title').textContent = title; $('#s-note').textContent = note(R); rules();
-  const few = all || listOf(kind).length <= FEW + 2; rows = listOf(kind).map(r => S.get(r.t)); if (by) rows.sort((a, b) => by(a) - by(b)); $('#s-tools').hidden = !rows.length;
+  for (const a of $$('#s-kind a')) a.lastChild.textContent = num(P.setups[a.dataset.kind].length);
+  $('#s-note').textContent = KINDS.get(kind)[1](R); rules();
+  rows = P.setups[kind].map(r => S.get(r.t)); const few = all || rows.length <= FEW + 2; if (by) rows.sort((a, b) => by(a) - by(b)); $('#s-tools').hidden = !rows.length;
   $('#s-sort span').textContent = SORTS[sort][0]; $('#s-list').classList.toggle('still', !!quiet);
-  $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || `<li class="empty">${kind === 'swing' ? 'No stock passes every rule today. That is common in a weak market.' : 'No stock is in this list today.'}</li>`;
+  $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || '<li class="empty">No stock is in this list today.</li>';
   $('#s-more').hidden = few; $('#s-more').textContent = `Show all ${rows.length}`;
 }
 $('#s-sort select').innerHTML = Object.entries(SORTS).map(([k, [name]]) => `<option value="${k}">${name}</option>`).join('');
 $('#s-sort select').onchange = e => { sort = e.target.value; setups() };
 function rules() {
-  const R = P.meta.rules, traded = `a price of $${R.MIN_PRICE} to $${R.MAX_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`, trend = 'Above its 50 and 200 SMA, with the 50 rising and above the 200', moves = `Average daily range (ADR) of at least ${R.MIN_ADR}%, ${traded}`;
-  const list = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`, point = '<p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p>';
+  const R = P.meta.rules, traded = `a price of $${R.MIN_PRICE} to $${R.MAX_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`, moves = `Average daily range (ADR) of at least ${R.MIN_ADR}%, ${traded}`;
+  const list = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
   $('#s-rules').innerHTML = {
-    swing: () => `<p>${P.meta.passed} of ${num(P.meta.shown)} stocks priced $${R.MIN_PRICE} to $${R.MAX_PRICE} pass all of these today, and the ${P.swing.length} best are shown:</p>${list([`RS rating of ${R.MIN_RS} or more, and a 1, 3 or 6-month gain in the top ${100 - R.MIN_MOMENTUM}%`, `${trend}, and holding near or above the 21 EMA`, `Within ${R.MAX_FROM_HIGH}% of its 52-week high, and less than ${R.EXTENDED_ADR} ADRs above the 50 SMA`, moves, `No more than ${R.MAX_TO_BUY} ADRs below its buy point`])}${point}<p>They are picked by strength, closeness to the buy point, tightness, quiet volume and industry.</p>`,
-    leader: () => `<p>Every stock here passes all of these:</p>${list([`RS rating of ${R.LEADER_RS} or more, in one of the strongest ${100 - R.LEADER_GROUP}% of industries by the average RS rating of their stocks`, trend, `Within ${R.LEADER_FROM_HIGH}% of its 52-week high`, moves])}`,
-    near: () => `<p>Every stock here passes all of these:</p>${list([`Gained ${R.NEAR_CLIMB}% or more within 3 months, and rested for ${R.BASE_MIN_BARS} to ${R.LONG_BASE} trading days since its high`, `No more than ${R.NEAR_TO_BUY} ADR to go to its buy point`, `RS rating of ${R.BREAKOUT_MIN_RS} or more, above its 50 SMA, and holding near or above the 21 EMA`, moves])}${point}`,
+    leader: () => `<p>Every stock here passes all of these:</p>${list([`RS rating of ${R.LEADER_RS} or more, in one of the strongest ${100 - R.LEADER_GROUP}% of industries by the average RS rating of their stocks`, 'Above its 50 and 200 SMA, with the 50 rising and above the 200', `Within ${R.LEADER_FROM_HIGH}% of its 52-week high`, moves])}`,
+    near: () => `<p>Every stock here passes all of these:</p>${list([`Gained ${R.NEAR_CLIMB}% or more within 3 months, and rested for ${R.BASE_MIN_BARS} to ${R.LONG_BASE} trading days since its high`, `No more than ${R.NEAR_TO_BUY} ADR to go to its buy point`, `RS rating of ${R.BREAKOUT_MIN_RS} or more, above its 50 SMA, and holding near or above the 21 EMA`, moves])}
+      <p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p>`,
     breakout: () => `<p>Every stock here has ${traded}. Breakouts also need an RS rating of ${R.BREAKOUT_MIN_RS} or more and a price above the 50 SMA. A range is tight if it held within 2 average daily ranges for 5 to 15 days.</p>`,
-    inside: () => `<p>Every stock here has ${traded}. Strong means an RS rating of ${R.MIN_RS} or more and a price above the 21 EMA and 50 SMA.</p>`,
   }[kind]?.() ?? `<p>Every stock here has ${traded}.</p>`;
   $('#s-writeups').innerHTML = `<p>They are written from prices and Yahoo’s earnings figures each time the page updates, and don’t read the news. A filled dot counts in the stock’s favour. “Good to trade” means an uptrend, an RS rating of ${R.MIN_RS} or more or a recent gap, an ADR of at least ${R.MIN_ADR}%, no more than ${R.MAX_TO_BUY} ADRs to the buy point, no earnings report within ${R.REPORT_DAYS} days, and a bullish market.</p>
     <p>When a breakout is likely comes from 160,000 past cases since 2022. It is the time by which at least half of the strong stocks that close to their buy point had closed above it. Of those that did, 57% were still above it two weeks later.</p>
@@ -300,7 +297,7 @@ seg($('#c-frame'), ['Daily', 'Weekly'], 'Daily', f => { candles.frame = f; candl
 function openCard(t, tickers) {
   const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const n = P.notes[t], i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
   const hits = Object.entries(P.setups).flatMap(([k, l]) => l.filter(r => r.t === t).map(r => [k, r])), broke = hits.find(([, r]) => r.level)?.[1].level;
-  const tags = hits.map(([k, r]) => tag({leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader', inside: 'Inside day'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
+  const tags = hits.map(([k, r]) => tag({leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
   $('#c-name').innerHTML = s.kind === 'index' ? esc(s.name) : `${esc(t)}<span>${esc(s.name)}</span>`;
   $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${n?.does || s.group ? `<span>${esc(n?.does || s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
   const small = (v, x) => `${v} <small>${x}</small>`, left = daysTo(s.earnings), facts = s.kind === 'stock'
@@ -336,34 +333,36 @@ $('#card').onclose = () => { if ($('#card').open) return; card = null; candles.t
 // ---------- the menu ----------
 {
   const b = $('#menu>button'), list = $('#pages'), set = on => { b.setAttribute('aria-expanded', on); list.classList.toggle('open', on) }, isOpen = () => list.classList.contains('open');
-  b.onclick = () => set(!isOpen()); addEventListener('pointerdown', e => { if (isOpen() && !e.target.closest('#menu')) set(false) }); list.onclick = e => { if (e.target.closest('a')) { set(false); b.focus({preventScroll: true}) } };
-  addEventListener('keydown', e => { if (!isOpen()) return; if (e.key === 'Escape') { set(false); b.focus() } const items = [...list.children], i = items.indexOf(document.activeElement), by = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (by) { e.preventDefault(); items[i < 0 ? by > 0 ? 0 : items.length - 1 : (i + by + items.length) % items.length].focus() } });
+  let aside = false;   // a tap on the page beside the open menu only closes the menu
+  addEventListener('pointerdown', e => { aside = isOpen() && !e.target.closest('#top'); if (isOpen() && !e.target.closest('#menu')) set(false) });
+  addEventListener('click', e => { if (aside && e.detail) { e.preventDefault(); e.stopPropagation() } aside = false }, true);
+  b.onclick = () => set(!isOpen()); list.onclick = e => { if (e.target.closest('a')) { set(false); b.focus({preventScroll: true}) } };
+  addEventListener('keydown', e => { if (!isOpen()) return; if (e.key === 'Escape') { set(false); b.focus() } const items = $$('a', list), i = items.indexOf(document.activeElement), by = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (by) { e.preventDefault(); items[i < 0 ? by > 0 ? 0 : items.length - 1 : (i + by + items.length) % items.length].focus() } });
 }
 $('#home').innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${[[8.6, 14, .95], [6.3, 11, .62]].map(([r, n, size]) => Array.from({length: n}, (_, i) => { const a = (i + (n === 11 ? .4 : 0)) / n * 6.283; return `<circle cx="${(11 + r * Math.cos(a)).toFixed(2)}" cy="${(11 + r * Math.sin(a)).toFixed(2)}" r="${(size * (.8 + .4 * ((i * 7) % 5) / 4)).toFixed(2)}"/>` }).join('')).join('')}</svg>`;   // the o of Portal
 
 // ---------- which page is showing ----------
-const TITLES = {environment: 'Market environment', setups: 'Setups', leading: 'Leading & lagging'};
-const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', stocks: 'setups', swing: 'setups', top: 'setups', scanner: 'setups', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
+const TITLES = {environment: 'Market environment', leading: 'Leading & lagging'};
+const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', setups: 'episodic-pivots', stocks: 'episodic-pivots', swing: 'episodic-pivots', top: 'episodic-pivots', scanner: 'episodic-pivots',
+  'top-10': 'episodic-pivots', 'inside-days': 'episodic-pivots', 'near-breakout': 'near-breakouts', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
 let page = null;
 function route() {
-  let [h, tab] = location.hash.slice(1).split('/'); h = OLD[h] || h; const next = h in TITLES ? h : 'home', list = next === 'setups' ? [...KINDS.keys()].find(k => slug(k) === tab) || 'swing' : kind, turned = list !== kind;
-  if (turned) { kind = list; all = false; if (P) setups() }
-  document.title = next === 'home' ? 'Market Portal' : (next === 'setups' && kind !== 'swing' ? KINDS.get(kind)[0] : TITLES[next]) + ', Market Portal';
-  if (next === page) { if (turned) toTab(); return } page = next; tip.hidden = true;
-  document.documentElement.classList.toggle('home', page === 'home');
-  for (const id in TITLES) { $('#v-' + id).hidden = id !== page; const a = $(`#pages [href="#${id}"]`); id === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
+  let h = location.hash.slice(1).replace(/^setups\//, ''); h = OLD[h] || h; const list = [...KINDS.keys()].find(k => slug(k) === h), next = list || h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
+  const [title, lists] = Object.entries(PAGES).find(([, l]) => l.includes(list)) ?? [TITLES[page]], view = list ? 'setups' : page, link = '#' + (list ? slug(lists[0]) : page);
+  document.documentElement.classList.toggle('home', page === 'home'); document.title = title ? `${list ? KINDS.get(list)[0] : title}, Market Portal` : 'Market Portal';
+  for (const id of ['environment', 'setups', 'leading']) $('#v-' + id).hidden = id !== view;
+  for (const a of $$('#pages a')) a.hash === link ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  if (list) {
+    kind = list; all = false; $('#s-title').textContent = title; if (P) setups();
+    for (const a of $$('#s-kind a')) { a.hidden = !lists.includes(a.dataset.kind); a.dataset.kind === kind ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }
+  }
   scrollTo(0, 0);
   if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
   if (P) visible();
 }
 addEventListener('hashchange', route);
 // Charts are drawn when their page is showing, because they need its real size.
-function visible() { if (page === 'environment') { panels.forEach(plot); sizeFlow() } if (page === 'setups') toTab(true) }
-// Brings the tab that is showing into view, and its list to the top once the tabs have stuck there.
-function toTab(quiet) {
-  const nav = $('#s-tabs div'), a = $('[aria-current]', nav); if (!a) return; nav.scrollTo({left: a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: quiet || calm ? 'auto' : 'smooth'});
-  if (!quiet) { const head = $('#v-setups .head'), top = head.offsetTop + head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) - parseFloat(getComputedStyle($('#s-tabs')).top); if (scrollY > top) scrollTo(0, top) }
-}
+function visible() { if (page === 'environment') { panels.forEach(plot); sizeFlow() } }
 
 // ---------- clicks and keys anywhere ----------
 document.addEventListener('click', async e => {
@@ -391,7 +390,7 @@ function render(fresh) {
 async function load(fresh) { take(await json('data.json')); render(fresh) }
 async function check() { if (document.hidden || !P) return; stamp(P.meta); try { const v = await json('version.json'); if (v.built !== P.meta.built) { await load(true); toast('Prices updated') } } catch { /* offline: try again next time */ } }
 route();
-load().catch(e => { console.error(e); for (const id of ['e-say', 's-say', 'l-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
+load().catch(e => { console.error(e); for (const id of ['e-say', 's-note', 'l-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
 setInterval(check, 120000); document.addEventListener('visibilitychange', check);
 let resized; new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (P) visible() }, 80) }).observe($('main')); document.fonts?.ready.then(() => { if (P) { flow.box = ''; visible() } });
 }

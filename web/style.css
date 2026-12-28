@@ -33,14 +33,16 @@ svg{display:block}svg text{font-family:inherit;font-size:12.5px;fill:var(--quiet
 #menu{grid-column:3;grid-row:1;position:relative;justify-self:end}
 #menu>button{display:grid;place-items:center;width:44px;height:44px;margin-right:-11px;border-radius:50%;transition:background .2s}#menu>button:hover,#menu>button[aria-expanded=true]{background:var(--soft)}
 #menu line{transform-origin:11px 11px;transition:opacity .15s,transform .3s var(--ease)}#menu [aria-expanded=true] line:first-child{transform:rotate(45deg) translateY(5.5px)}#menu [aria-expanded=true] line:nth-child(2){opacity:0}#menu [aria-expanded=true] line:last-child{transform:rotate(-45deg) translateY(-5.5px)}
-#pages{right:-11px;top:48px;width:264px;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,visibility .2s,transform .2s var(--ease)}#pages.open{opacity:1;visibility:visible;transform:none}
+#pages{right:-11px;top:48px;width:264px;max-height:calc(100dvh - 66px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#444 #0000;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,visibility .2s,transform .2s var(--ease)}#pages.open{opacity:1;visibility:visible;transform:none}
 #pages a{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:14px;align-items:center;padding:12px;border-radius:9px}#pages a:hover,#pages a:focus-visible{background:var(--soft)}#pages b{font-weight:500;font-size:14px;line-height:20px}
 #pages svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 #pages [aria-current] b::after{content:"";display:inline-block;width:5px;height:5px;margin-left:9px;border-radius:50%;background:#fff;vertical-align:2.5px}
 /* what a section includes opens under its name while the mouse is on it, or the arrow keys if the mouse is elsewhere; a phone has no mouse, so there it is always open */
-#pages .in{grid-column:2;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--ease)}#pages .in>span{min-height:0;overflow:hidden}
+#pages .in{grid-column:2;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--ease)}#pages .in>*{min-height:0;overflow:hidden}
 #pages i{display:block;font-style:normal;font-size:12.5px;line-height:21px;white-space:nowrap;color:#a6a6a6;opacity:0;transform:translateY(5px);transition:opacity .16s,transform .28s var(--ease)}#pages i:first-child{padding-top:4px}
 #pages a:hover .in,#pages:not(:hover) a:focus-visible .in{grid-template-rows:1fr}#pages a:hover i,#pages:not(:hover) a:focus-visible i{opacity:1;transform:none}#pages a:hover i:nth-child(2){transition-delay:.04s}#pages a:hover i:nth-child(3){transition-delay:.08s}
+/* setups opens the same way, onto its two pages */
+#m-setups:hover .in,#pages:not(:hover) #m-setups:focus-within .in{grid-template-rows:1fr}#m-setups .in a{display:block;margin-left:34px;padding:7px 0 7px 12px;white-space:nowrap}#m-setups .in a:last-child{margin-bottom:5px}#m-setups .in b{font-weight:400}#m-setups .in a:focus-visible{outline-offset:-2px}#m-setups:has(.in [aria-current])>a b::after{content:"";display:inline-block;width:5px;height:5px;margin-left:9px;border-radius:50%;background:#fff;vertical-align:2.5px}
 @media(hover:none){#pages .in{grid-template-rows:1fr}#pages i{opacity:1;transform:none}}
 
 /* the front page: the globe in its corner, the words, and on top a layer that feels the pointer. On an upright screen the globe fades out under the small print */
@@ -56,7 +58,7 @@ main>section{flex:1;display:flex;flex-direction:column;animation:enter .5s var(-
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 40px;flex-wrap:wrap;margin-bottom:28px}.head p{color:var(--quiet);margin-top:8px;text-wrap:pretty}
 .cap{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:32px}.cap>span{color:var(--quiet);font-size:14px}
 .seg{flex:none;display:flex;padding:3px;box-shadow:inset 0 0 0 1px var(--line);border-radius:11px;max-width:100%}
-.seg button{height:32px;padding:0 14px;border-radius:8px;color:var(--quiet);font-weight:500;font-size:14px;transition:color .15s,background .2s}.cap .seg button{height:28px;padding:0 12px;font-size:13px}.seg button:hover{color:var(--ink)}.seg button[aria-pressed=true]{background:var(--soft);color:var(--ink)}.seg button:focus-visible{outline-offset:-2px}
+.seg>*{height:32px;line-height:32px;padding:0 14px;border-radius:8px;color:var(--quiet);font-weight:500;font-size:14px;transition:color .15s,background .2s}.cap .seg>*{height:28px;line-height:28px;padding:0 12px;font-size:13px}.seg>:hover{color:var(--ink)}.seg>:is([aria-pressed=true],[aria-current]){background:var(--soft);color:var(--ink)}.seg>:focus-visible{outline-offset:-2px}.seg small{margin-left:6px;font-size:12.5px;font-weight:400;color:var(--quiet)}
 .round{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;transition:background .15s}.round:hover{background:var(--soft)}.round svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .quiet{flex:none;color:var(--quiet);font-size:13px;height:32px;transition:color .15s}.quiet:hover{color:var(--ink)}
 footer{margin-top:auto;padding-top:28px;color:var(--quiet);font-size:12px;line-height:1.6}footer a{text-decoration:underline;text-decoration-color:#555;text-underline-offset:3px}footer a:hover{color:#fff}
@@ -81,10 +83,8 @@ footer .live::before{content:"";display:inline-block;width:6px;height:6px;border
 #flow .v{position:absolute;top:50%;padding:0;transform:translateY(-50%);font-weight:500}#flow .lead .v{left:calc(50% + var(--to) + 12px)}#flow .lag .v{right:calc(50% + var(--to) + 12px)}
 #flow:has(button:hover) button:not(:hover){opacity:.4}
 
-/* setups: the tabs stay under the top bar, and every stock has its write-up. A filled dot is something in the stock's favour */
-#s-tabs{position:sticky;top:60px;z-index:5;margin-bottom:20px;background:#000;box-shadow:inset 0 -1px var(--line)}#s-tabs div{display:flex;gap:30px;overflow-x:auto;scrollbar-width:none}#s-tabs div::-webkit-scrollbar{display:none}
-#s-tabs a{flex:none;display:flex;align-items:center;gap:7px;height:46px;color:var(--quiet);font-weight:500;white-space:nowrap;transition:color .15s,box-shadow .15s}#s-tabs a:hover{color:#fff}#s-tabs a[aria-current]{color:#fff;box-shadow:inset 0 -1.5px #fff}#s-tabs a:focus-visible{outline-offset:-3px}#s-tabs small{font-size:13px;font-weight:400;color:var(--quiet)}#s-tabs small:empty{display:none}
-#v-setups .cap{margin-bottom:12px}#s-note{color:var(--text);text-wrap:pretty}#s-tools{flex:none;display:flex;gap:22px}
+/* setups: every stock has its write-up. A filled dot is something in the stock's favour */
+#v-setups .head{display:block}#s-kind{width:max-content;margin-top:16px}#v-setups .cap{margin-bottom:12px}#s-say{color:var(--text);text-wrap:pretty}#s-tools{flex:none;display:flex;gap:22px}
 #s-sort{position:relative;display:flex;align-items:center;height:32px;color:var(--quiet);font-size:13px;transition:color .15s}#s-sort:hover{color:#fff}#s-sort::after{content:"";width:5px;height:5px;margin:-3px 1px 0 8px;border:solid;border-width:0 1.3px 1.3px 0;transform:rotate(45deg)}#s-sort:has(:focus-visible){outline:1.5px solid #fff;outline-offset:3px;border-radius:6px}
 #s-sort select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}   /* phones zoom in on anything smaller */
 #s-list{padding:0;list-style:none}
@@ -119,21 +119,22 @@ dialog>header{display:flex;justify-content:space-between;gap:20px;margin-bottom:
 #tip{position:fixed;z-index:30;pointer-events:none;background:var(--card);box-shadow:0 0 0 1px #ffffff24;padding:7px 11px;border-radius:9px;font-size:13px;white-space:pre-line;width:max-content;max-width:calc(100vw - 8px)}
 #toast{position:fixed;z-index:40;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;font-weight:500;padding:9px 16px;border-radius:10px;white-space:nowrap}
 
-@media(max-width:1180px){main{padding-inline:28px}.avgs{gap:4px;font-size:13px}.avgs li{gap:6px}.stage{gap:0 44px}.sides{gap:0 44px}#s-tabs div{gap:22px}#s-list>li[data-t]{grid-template-columns:232px minmax(0,1fr);gap:32px}.parts{column-gap:20px}.sides button{grid-template-columns:minmax(0,1fr) minmax(70px,30%) 84px;gap:14px}}
+@media(max-width:1180px){main{padding-inline:28px}.avgs{gap:4px;font-size:13px}.avgs li{gap:6px}.stage{gap:0 44px}.sides{gap:0 44px}#s-list>li[data-t]{grid-template-columns:232px minmax(0,1fr);gap:32px}.parts{column-gap:20px}.sides button{grid-template-columns:minmax(0,1fr) minmax(70px,30%) 84px;gap:14px}}
 @media(max-width:960px){.stage{display:block;max-height:none;min-height:0;flex:none}.ix{height:340px;flex:none}.flow{margin-top:44px}#flow{height:540px;flex:none}
- #s-tabs div{padding-right:44px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),#0000)}#s-list>li[data-t]{display:block}.who{display:flex;justify-content:space-between;gap:20px;margin-bottom:16px}.px{flex:none;margin:0}
+ #s-list>li[data-t]{display:block}.who{display:flex;justify-content:space-between;gap:20px;margin-bottom:16px}.px{flex:none;margin:0}
  #c-both.noted{display:flex;flex-direction:column}#c-left,#c-right{display:contents}#c-say{order:-1;padding:14px 0 16px;border-top:1px solid var(--line)}
  .sides{grid-template-columns:minmax(0,1fr);gap:34px}.sides button{height:78px}}
 @media(max-height:820px) and (min-width:961px){main{padding:72px 40px 16px}.head{margin-bottom:18px}.stage{flex-basis:480px;min-height:480px}#e-indexes{gap:22px}#flow button{min-height:30px}footer{padding-top:18px}}
-@media(max-width:700px){#top{padding:0 16px}main{padding:76px 16px 20px}.head{margin-bottom:24px}.head .seg{width:100%}.head .seg button{flex:1}
+@media(max-width:700px){#top{padding:0 16px}main{padding:76px 16px 20px}.head{margin-bottom:24px}.head .seg{width:100%}.head .seg>*{flex:1;text-align:center;white-space:nowrap}#s-kind{width:auto}#s-kind>*{flex:auto;padding:0 4px;font-size:13.5px}
  .ix{height:320px}.ix .now{font-size:25px}.ix .now small{margin-left:7px}.avgs{gap:6px}.avgs li{flex-wrap:wrap;gap:0 6px;font-size:13px}.avgs span{width:100%;padding-left:15px}#flow button{font-size:14px}#flow button>*{padding:0 12px}#flow .lead b{padding-left:0}#flow .lag b{padding-right:0}
- #s-tabs{margin-inline:-16px}#s-tabs div{gap:24px;padding-left:16px}#v-setups .cap{display:block}#s-tools{justify-content:space-between;margin-top:8px}
+ #v-setups .cap{display:block}#s-tools{justify-content:space-between;margin-top:8px}
  #s-list>li[data-t]{padding:20px 0 22px}.who b{display:block}.who p{display:none}.px{display:grid;grid-template-columns:auto auto;gap:0 14px;text-align:right}.px .mini{grid-area:1/1/3/2;width:84px;height:38px}
  .say{display:block}.say p{margin-top:9px;line-height:1.45}#s-list .parts{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 18px;margin-top:14px}#s-list .parts p{display:none}
  #c-sub .tag{display:none}.noted #c-facts{grid-template-columns:repeat(4,auto);justify-content:space-between}
  .sides button{grid-template-columns:minmax(0,1fr) 84px 78px;gap:12px}.sides b{font-size:16px}.sides .v{font-size:18px}
  dialog{width:100vw;max-height:100dvh;height:100dvh;margin:0;border:0;border-radius:0;padding:16px}dialog>header{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-bottom:12px}dialog>header>div:first-child{display:contents}.tools{grid-area:1/2}#c-sub{grid-column:1/-1;margin-top:8px}#c-name span{display:block;margin:2px 0 0}#c-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#c-facts dd{font-size:16px}#c-facts small{display:block;margin:0}.lwc{height:clamp(300px,calc(100dvh - 350px),520px)}}
-@media(max-height:460px){#pages a{padding:9px 12px}#pages i{line-height:18px}#note{gap:0 24px;padding-bottom:8px;font-size:11px;line-height:1.35}}
-@media(max-width:385px){.ix .now small{display:block;margin:0}}
+@media(max-height:460px) and (hover:none){#pages a>.in{display:none}#pages a{padding-block:5px}}
+@media(max-height:460px){#note{gap:0 24px;padding-bottom:8px;font-size:11px;line-height:1.35}}
+@media(max-width:385px){#s-kind small{display:none}.ix .now small{display:block;margin:0}}
 @media(max-width:340px){#note{font-size:11px}.avgs{gap:4px}.avgs li{font-size:12px}.avgs span{padding-left:14px}.cap .seg button{padding:0 9px}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
