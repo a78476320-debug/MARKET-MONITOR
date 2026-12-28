@@ -61,3 +61,8 @@ def follow_through(close, low_price, volume):
 def breadth(df):
     """% of the scanned stocks above their 50 SMA. Stocks too new to have one don't count."""
     return (df["50 SMA"].dropna() > 0).mean() * 100
+
+
+def signs(indexes, share):
+    """The three signs of a bullish market: each of the two indexes, then breadth, as the page shows it in whole %. Two of them decide."""
+    return [i["above"] >= s.BULLISH_ABOVE for i in indexes] + [int(share + 0.5) > s.BULLISH_BREADTH]
