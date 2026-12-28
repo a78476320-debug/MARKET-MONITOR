@@ -24,7 +24,7 @@
     <button aria-expanded="false" aria-controls="pages" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><line x1="2" x2="20" y1="5.5" y2="5.5"/><line x1="2" x2="20" y1="11" y2="11"/><line x1="2" x2="20" y1="16.5" y2="16.5"/></svg></button>
     <div id="pages">
       <a href="#environment" aria-labelledby="p1" aria-describedby="in1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 14.6C1.9 8.6 6.6 3 17 3c.4 9.4-4.6 15.4-11.8 11.6Z"/><path d="M2.8 17.5C5.3 12.7 8.3 9.8 12.3 7.8"/></svg><b id="p1">Market environment</b><span class="in" id="in1"><span><i>Bullish or bearish</i><i>Nasdaq 100 and S&amp;P 500 charts</i><i>Sectors against the SPY</i></span></span></a>
-      <a href="#setups" aria-labelledby="p2" aria-describedby="in2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b><span class="in" id="in2"><span><i>Market and momentum leaders</i><i>Breakouts and episodic pivots</i><i>A write-up for every stock</i></span></span></a>
+      <div id="m-setups" role="group" aria-labelledby="p2"><p><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b></p></div>
       <a href="#leading" aria-labelledby="p3" aria-describedby="in3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 16.5v-13M2.5 7 6 3.5 9.5 7M14 3.5v13M10.5 13l3.5 3.5 3.5-3.5"/></svg><b id="p3">Leading &amp; lagging</b><span class="in" id="in3"><span><i>Strongest and weakest sectors</i><i>Strongest and weakest stocks</i><i>All measured against the SPY</i></span></span></a>
     </div>
   </nav>
@@ -51,17 +51,16 @@
   </section>
 
   <section id="v-setups" hidden>
-    <header class="head"><div><h1>Setups</h1><p id="s-say">Loading prices</p></div></header>
-    <nav id="s-tabs" aria-label="Setups"><div></div></nav>
-    <div class="cap"><h2 class="sr" id="s-title"></h2><p id="s-note"></p>
-      <div id="s-tools"><label id="s-sort"><span aria-hidden="true"></span><select aria-label="Sort by"></select></label><button id="s-copy" class="quiet">Copy tickers</button></div></div>
+    <header class="head"><div><h1 id="s-title"></h1><p id="s-note">Loading prices</p></div></header>
+    <div class="cap"><p id="s-say"></p>
+      <div id="s-tools" hidden><label id="s-sort"><span aria-hidden="true"></span><select aria-label="Sort by"></select></label><button id="s-copy" class="quiet">Copy tickers</button></div></div>
     <ul id="s-list"></ul>
     <button id="s-more" class="more" hidden></button>
-    <details><summary>How this list is made</summary><div class="prose">
+    <div class="end"><details><summary>How this list is made</summary><div class="prose">
       <div id="s-rules"></div>
       <h3>The write-ups</h3>
       <div id="s-writeups"></div>
-    </div></details>
+    </div></details><a id="s-next"></a></div>
   </section>
 
   <section id="v-leading" hidden>
