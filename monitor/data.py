@@ -41,8 +41,8 @@ def parse_members(html):
     raise RuntimeError("No ticker table found")
 
 
-def members():
-    """All stocks to scan, each with the lists it belongs to."""
+def members(extra=True):
+    """All stocks to scan, each with the lists it belongs to. Those outside the indexes come from extra.csv and belong to none."""
     out = {}
     for key, page in LISTS.items():
         r = requests.get(WIKI + page, headers={"User-Agent": "market-portal/1.0"}, timeout=30)
@@ -53,6 +53,9 @@ def members():
             for k, v in info.items():        # S&P pages carry the sector and industry, so let them win
                 if v and (not row[k] or key != "ndx"):
                     row[k] = v
+    if extra and (ROOT / "extra.csv").exists():
+        for t, r in table("extra.csv").items():
+            out.setdefault(t, {"name": r["name"], "sector": r["sector"], "group": r["group"], "lists": []})
     return out
 
 

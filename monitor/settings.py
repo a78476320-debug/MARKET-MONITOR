@@ -29,6 +29,10 @@ BULLISH_BREADTH = 50     # % of stocks above their 50 SMA. The market goes with 
 MIN_PRICE = 10.0
 MAX_PRICE = 132.0
 
+# Stocks outside the indexes: `universe.py` keeps those in this price range, a little wider than the budget, that trade MIN_DOLLAR_VOLUME
+EXTRA_MIN_PRICE = 8.0
+EXTRA_MAX_PRICE = 165.0
+
 # Top swing trading stocks: every one of these must be true, and the price in budget
 MIN_DOLLAR_VOLUME = 10e6  # average per day, 20 days
 MIN_ADR = 3.0             # %
@@ -71,3 +75,17 @@ QUIET_ADR = 1.0           # %, over 10 days. A strong stock that moves less than
 WEAK_RS = 70              # below this a stock is one to skip
 STRONG_TREND = 10.0       # % gained in 6 months, with the averages in order, for a strong uptrend
 GOOD_GROWTH = 5.0         # % growth in profit a share that counts in a stock's favour
+
+# My plan: the numbers of the owner's breakout plan, version 2026-12-30b
+PLAN_TOP = 98             # percentile of the best of its 1, 3 and 6-month gains: the top 1% to 2%
+PLAN_NEAR_TOP = 95        # below this a stock isn't checked at all
+PLAN_RUN = 30.0           # % gained in the 3 months up to the high
+PLAN_REST = (5, 42)       # full trading days since the high, up to 2 months
+PLAN_LONG = 14            # days. A shorter rest is a short base, which a new high starts again
+PLAN_EDGE = 0.25          # ADRs under the top that still count as the top in a longer one
+PLAN_TIGHT = 3            # the last so many days have to be calmer than the ADR
+PLAN_MAX_PRICE = 133.33   # $: three shares have to fit in a fifth of the account
+
+# Themes
+THEME_MIN_STOCKS = 4      # a theme with fewer that loaded is left out
+THEME_TURN = 15           # places gained or lost, 1 month against 3, for a theme that is heating up or cooling down

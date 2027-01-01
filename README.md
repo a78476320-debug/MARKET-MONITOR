@@ -1,6 +1,6 @@
 # Market Portal
 
-A swing trading dashboard for the S&P 1500 and Nasdaq-100, rebuilt hourly while the US market is open and twice after the close.
+A swing trading dashboard for about 2,300 US stocks, rebuilt hourly while the US market is open and twice after the close.
 GitHub Actions runs `build.py` and publishes the result to GitHub Pages.
 
 ```bash
@@ -17,6 +17,8 @@ python -m pytest -q
 | What counts as bullish (`BULLISH_ABOVE`, `BULLISH_BREADTH`) | `monitor/settings.py` |
 | The words and verdicts of the write-ups | `monitor/writeup.py` |
 | What each company does, in one line | `companies.csv` |
+| Rules of My plan (`PLAN_...`) | `monitor/settings.py` and `monitor/plan.py` |
+| The themes and their stocks | `themes.csv` |
 | The 41 sector ETFs | `sectors.csv` |
 | The setups pages, their lists and texts | `PAGES`, `KINDS` and `rules` in `web/app.js` |
 | Greetings on the front page | `GREETINGS` in `web/app.js` |
@@ -28,12 +30,19 @@ python -m pytest -q
 
 - **Front page**: North America at night, made of dots, beside the name, a greeting and what the two indexes did today.
 - **Market environment**: whether the market is bullish or bearish, and the Nasdaq 100 and S&P 500 against their 10 and 21 EMA and 50 and 200 SMA, with distribution and follow-through days, beside the 11 sectors against SPY.
-- **Setups**: two pages, which drop down from Setups in the menu, each with a switch between its lists. Qullamaggie has episodic pivots, breakouts and near breakouts, the other momentum leaders and market leaders. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
+- **Setups**: three pages, which drop down from Setups in the menu, each with a switch between its lists. My plan has the stocks that pass every rule of the owner's breakout plan, and those that miss one, and the chart of each works out the 10:30 order. Qullamaggie has episodic pivots, breakouts and near breakouts, the other momentum leaders and market leaders. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
 - **Leading & lagging**: the strongest and weakest sectors and stocks against SPY over 3 months.
+- **Themes**: 48 groups of stocks that move together, ranked by their middle stock against SPY over 1 and 3 months. In a test on 2016 to 2026, strong themes did not reliably stay strong.
+- **Replay Trainer**: 480 real charts of the past, stopped before the breakout. Buy or skip, then see the result by the exits of the plan. Answers are kept in the browser. `python trainer.py` makes a new set.
+
+## Which stocks
+
+The S&P 1500 and Nasdaq-100, plus every other US-listed stock with $10 million traded a day, which are in `extra.csv`. `universe.py` finds them, once a week in GitHub Actions. The share of stocks above their 50 SMA, and so bullish or bearish, goes by the index members only.
+
 
 An index is bullish above at least three of its four averages. The market goes with two of three signs: the Nasdaq 100, the S&P 500, and whether more than half of all stocks are above their 50 SMA.
 
-The page only has stocks priced $10 to $132. RS ratings, industry ranks and the share of stocks above their 50 SMA still use all of them.
+The page only has stocks priced $10 to $132. RS ratings and industry ranks still use all of them.
 
 The lists are for finding charts, not for signals. In a test on five years of prices, buying breakouts by fixed rules won fewer than 1 in 3 trades and lost money, and episodic pivots about broke even.
 

@@ -30,6 +30,15 @@ jobs:
       - run: pip install -r requirements.txt
       - if: github.event_name == 'push'
         run: python -m pytest -q
+      # The stocks outside the indexes, from the last weekly scan. Without one, the extra.csv of the repository is used.
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: extra
+        uses: actions/cache/restore@v4
+        with:
+          path: extra.csv
+          key: extra-${{ hashFiles('universe.py', 'themes.csv') }}-${{ steps.week.outputs.week }}
+          restore-keys: extra-${{ hashFiles('universe.py', 'themes.csv') }}-
       # During market hours a failed download is skipped, so the last good page stays up.
       - id: build
         run: python build.py ${{ github.event.schedule == '7 14-20 * * 1-5' && '--intraday' || '' }}
@@ -53,3 +62,13 @@ jobs:
         run: sleep 60
       - if: steps.try2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+      # Once a week, after the page is up, look through every US stock for the next build. If Yahoo refuses, it is tried again the next evening.
+      - id: scan
+        if: github.event.schedule == '45 22 * * 1-5' && steps.extra.outputs.cache-hit != 'true'
+        run: timeout 900 python universe.py
+        continue-on-error: true
+      - if: steps.scan.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: extra.csv
+          key: ${{ steps.extra.outputs.cache-primary-key }}

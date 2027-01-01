@@ -184,13 +184,16 @@ $('#flow').addEventListener('pointerover', e => point(e.pointerType === 'mouse' 
 // ---------- setups ----------
 // Two pages in the menu, each with a switch between its lists of stocks. A list's address is its name: #market-leaders.
 const KINDS = new Map([
+  ['plan', ['My plan', () => 'Stocks that pass every rule of your plan that a computer can check. Look at each chart yourself before you trust it.']],
+  ['almost', ['One rule short', () => 'Strong stocks that miss a single rule of your plan. The hollow gold dot shows which one.']],
   ['gap', ['Episodic pivots', R => `Gapped up ${R.GAP_PCT}% or more in the last ${R.GAP_DAYS} trading days, on ${R.GAP_VOLUME}× usual volume or better, and still above that day’s low.`]],
   ['breakout', ['Breakouts', R => `Closed above a tight range, or a base of up to ${R.LONG_BASE / 21} months, in the last ${R.BREAKOUT_DAYS} days, on ${R.BREAKOUT_VOLUME}× usual volume or better, and still above it.`]],
   ['near', ['Near breakouts', R => `Ran up ${R.NEAR_CLIMB}% or more, have rested since, and are now within one normal day’s move of their buy point.`]],
   ['momentum', ['Momentum leaders', R => `The top ${100 - R.MOMENTUM_TOP}% by 1, 3 or 6-month gain, above their 50 SMA.`]],
   ['leader', ['Market leaders', R => `The strongest stocks in the strongest industries, within ${R.LEADER_FROM_HIGH}% of their 52-week highs.`]],
 ]);
-const PAGES = {'Qullamaggie setups': ['gap', 'breakout', 'near'], 'Momentum & market leaders': ['momentum', 'leader']};
+const PAGES = {'My plan': ['plan', 'almost'], 'Qullamaggie setups': ['gap', 'breakout', 'near'], 'Momentum & market leaders': ['momentum', 'leader']};
+const planned = k => k === 'plan' || k === 'almost';
 const slug = k => KINDS.get(k)[0].toLowerCase().replaceAll(' ', '-');
 $('#s-kind').innerHTML = [...KINDS].map(([k, [name]]) => `<a href="#${slug(k)}" data-kind="${k}">${name}<small></small></a>`).join('');
 const SORTS = {
@@ -204,19 +207,24 @@ const say = n => `<div>${tag(n.verdict)}${n.now ? tag(n.now) : ''}</div><p>${esc
 const solid = t => esc(t).replace(/(\d-)(?=[a-z])/g, '$1\u2060');   // keeps 52-week on one line
 const parts = (n, full) => ['trend', 'strength', 'earnings', 'breakout'].map(k => { const [good, state, ...text] = n[k];
   return `<li${good ? ' class="y"' : ''}><i class="dot"></i><b>${esc(state)}<span class="sr">, ${good ? 'in its favour' : 'not in its favour'}</span></b><p>${solid(text[+!!full]).replace(k === 'breakout' ? /\$[\d.]+/ : /$^/, '<strong>$&</strong>')}</p></li>` }).join('');
+const checks = r => `<ul class="checks">${r.rules.map(([name, ok, why]) => `<li class="${ok ? 'y' : ''}"><i class="dot"></i><b>${esc(name)}<span class="sr">, ${ok ? 'passes' : 'misses'}</span></b><p>${esc(why)}</p></li>`).join('')}</ul>`;
+const ready = r => { const up = P.market.signs.filter(Boolean).length >= 2, no = r.rules.find(x => !x[1]), first = s => s[0].toLowerCase() + s.slice(1);
+  const n = P.notes[r.t], view = n && !['Wait for the market', 'Good to trade'].includes(n.verdict) ? `<p class="mute">The portal’s own view is “${esc(n.verdict)}”: ${esc(n.say)}</p>` : '';
+  return `<div>${tag(no ? 'One rule short' : up ? 'Passes' : 'Wait for the market')}${r.short ? tag('Short base') : ''}</div><p>${no ? `It misses “${first(no[0])}”: ${esc(no[2])}. ` : ''}The range top is <strong>$${price(r.top)}</strong>. Skip it above <strong>$${price(r.skip)}</strong>, which is 1 ADR higher.</p>${view}` };
 function stock(s, i) {
-  const n = P.notes[s.t];
+  const n = P.notes[s.t], r = planned(kind) && P.setups[kind].find(x => x.t === s.t);
   return `<li data-t="${esc(s.t)}" style="--i:${i}"><div class="who"><div><h3><button data-open="${esc(s.t)}"><b>${esc(s.t)}</b>${esc(s.name)}</button></h3><p>${esc(n.does)}</p></div>
-    <div class="px"><span class="${flash(s)}">${price(s.last)}</span>${pct(s.day)}${mini(P.minis[s.t])}</div></div><div><div class="say">${say(n)}</div><ul class="parts">${parts(n)}</ul></div></li>`;
+    <div class="px"><span class="${flash(s)}">${price(s.last)}</span>${pct(s.day)}${mini(P.minis[s.t])}</div></div><div><div class="say">${say(n)}</div><ul class="parts">${parts(n)}</ul></div></li>`.replace(/<div class="say">[^]*$/, x => r ? `<div class="say">${ready(r)}</div>${checks(r)}</div></li>` : x);
 }
 function setups(quiet) {
   const R = P.meta.rules, up = P.market.signs.filter(Boolean).length >= 2, by = SORTS[sort][1];
   $('#s-say').innerHTML = `The market is ${mood(up).toLowerCase()}. ${up ? '“Good to trade” means that a stock fits the rules, not that it will win.' : 'Even the best setups are better left alone until it turns.'}`;
+  $('#s-writeups').hidden = $('#s-writeups').previousElementSibling.hidden = planned(kind);
   for (const a of $$('#s-kind a')) a.lastChild.textContent = num(P.setups[a.dataset.kind].length);
   $('#s-note').textContent = KINDS.get(kind)[1](R); rules();
   rows = P.setups[kind].map(r => S.get(r.t)); const few = all || rows.length <= FEW + 2; if (by) rows.sort((a, b) => by(a) - by(b)); $('#s-tools').hidden = !rows.length;
   $('#s-sort span').textContent = SORTS[sort][0]; $('#s-list').classList.toggle('still', !!quiet);
-  $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || '<li class="empty">No stock is in this list today.</li>';
+  $('#s-list').innerHTML = rows.slice(0, few ? rows.length : FEW).map(stock).join('') || `<li class="empty">${kind === 'plan' ? 'No stock passes your whole plan today. That is normal, and no reason to loosen it.' : 'No stock is in this list today.'}</li>`;
   $('#s-more').hidden = few; $('#s-more').textContent = `Show all ${rows.length}`;
 }
 $('#s-sort select').innerHTML = Object.entries(SORTS).map(([k, [name]]) => `<option value="${k}">${name}</option>`).join('');
@@ -224,7 +232,8 @@ $('#s-sort select').onchange = e => { sort = e.target.value; setups() };
 function rules() {
   const R = P.meta.rules, traded = `a price of $${R.MIN_PRICE} to $${R.MAX_PRICE}, and $${R.MIN_DOLLAR_VOLUME / 1e6} million traded a day`, moves = `Average daily range (ADR) of at least ${R.MIN_ADR}%, ${traded}`;
   const list = l => `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  $('#s-rules').innerHTML = {
+  const own = () => `<p>These are the rules of your breakout plan, version 30 December 2026, as far as numbers can check them:</p>${list(['Strong: in the top 2% by 1, 3 or 6-month gain', 'Big move: up 30% or more in the 3 months before the high', 'Rested: 5 full trading days to 2 months since the high. Under 2 weeks it is a short base, and a new high starts the count again', 'Tightening: the last 3 days moved less than the ADR', 'Higher lows: the later half of the rest has a low at or above that of the earlier half', 'Riding its averages: above the 10 EMA, 20 EMA and 50 SMA, with the first two rising', 'Right price: three shares fit in a fifth of your account'])}<p>Your plan is for paper trades. Its backtest showed no profit.</p>`;
+  $('#s-rules').innerHTML = {plan: own, almost: own,
     leader: () => `<p>Every stock here passes all of these:</p>${list([`RS rating of ${R.LEADER_RS} or more, in one of the strongest ${100 - R.LEADER_GROUP}% of industries by the average RS rating of their stocks`, 'Above its 50 and 200 SMA, with the 50 rising and above the 200', `Within ${R.LEADER_FROM_HIGH}% of its 52-week high`, moves])}`,
     near: () => `<p>Every stock here passes all of these:</p>${list([`Gained ${R.NEAR_CLIMB}% or more within 3 months, and rested for ${R.BASE_MIN_BARS} to ${R.LONG_BASE} trading days since its high`, `No more than ${R.NEAR_TO_BUY} ADR to go to its buy point`, `RS rating of ${R.BREAKOUT_MIN_RS} or more, above its 50 SMA, and holding near or above the 21 EMA`, moves])}
       <p>The buy point is the high of the current tight range (5 to 15 days inside 2 ADRs). Without one, it is the high of the last 50 days, once that is at least 5 days old.</p>`,
@@ -246,6 +255,23 @@ function leading() {
     return `<div class="${lead ? 'lead' : 'lag'}"><h2>${lead ? 'Leading' : 'Lagging'}</h2>` + G[side].map((t, i) => { const s = S.get(t), p = P.paths[t], line = path(p.map((v, j) => [j * 200 / (p.length - 1), y(v ?? 0)]));
       return `<button data-open="${esc(t)}" style="--i:${i}"><span><b>${esc(stock ? t : s.name)}</b><small>${esc(stock ? s.name : t)}</small></span><svg class="wipe" viewBox="0 0 200 52" preserveAspectRatio="none" aria-hidden="true"><path d="${line}V${y(0)}H0z" fill="currentColor" opacity=".12"/><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="currentColor" stroke-width="1.75" fill="none" vector-effect="non-scaling-stroke"/></svg><span class="v">${pct(s.m3, Math.abs(s.m3) >= 100 ? 0 : 1)}</span></button>` }).join('') + '</div>' }).join('');
 }
+
+// ---------- themes ----------
+let turn = 'All';
+seg($('#h-kind'), ['All', 'Heating up', 'Cooling down'], turn, k => { turn = k; themes() });
+function themes() {
+  const all = P.themes, want = {All: null, 'Heating up': 1, 'Cooling down': -1}[turn], list = all.filter(h => want == null || h.turn === want), open = new Set($$('#h-list [aria-expanded=true]').map(b => b.dataset.theme)); if (!all.length) return;
+  const hot = all.filter(h => h.turn > 0), names = l => l.map(h => h.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  $('#h-say').textContent = `${all.length} groups of stocks that tend to move together, the strongest first. ${all[0].name} leads.${hot.length ? ` ${names(hot.slice(0, 3))} ${hot.length > 1 ? 'are' : 'is'} heating up.` : ''}`;
+  const lo = Math.min(...all.flatMap(h => h.path)), hi = Math.max(...all.flatMap(h => h.path)), y = v => 3 + (hi - v) / (hi - lo || 1) * 38;
+  $('#h-list').innerHTML = list.map((h, i) => { const line = path(h.path.map((v, j) => [j * 200 / (h.path.length - 1), y(v ?? 0)])), on = open.has(h.name);
+    return `<li style="--i:${Math.min(i, 20)}"><button data-theme="${esc(h.name)}" aria-expanded="${on}"><span class="no">${all.indexOf(h) + 1}</span><span class="hn"><b>${esc(h.name)}</b>${h.turn ? `<em class="${h.turn > 0 ? 'up' : 'dn'}">${h.turn > 0 ? 'Heating up' : 'Cooling down'}</em>` : ''}<small>${h.n} stocks, ${h.high} near ${h.high === 1 ? 'its' : 'their'} high</small></span>
+      <svg viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="${h.m3 >= 0 ? '#fff' : '#9a9a9a'}" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg>
+      <span class="n xs"><small>Above 50 SMA</small>${Math.round(h.above)}%</span><span class="n"><small>1 month</small>${pct(h.m1)}</span><span class="n"><small>3 months</small>${pct(h.m3)}</span></button>
+      <div class="of"${on ? '' : ' hidden'}>${h.stocks.map(([t, v]) => S.has(t) ? `<button data-open="${esc(t)}"><b>${esc(t)}</b>${pct(v, 0)}</button>` : `<span title="Outside the price range of the page"><b>${esc(t)}</b>${pct(v, 0)}</span>`).join('')}</div></li>` }).join('') || `<li class="empty">No theme is ${turn.toLowerCase()} today.</li>`;
+  $('#h-rules').innerHTML = `<p>The lists of stocks were put together by hand in January 2027, and a stock can be in more than one. Every figure is the middle stock of the theme against SPY, so one big winner can’t carry it. The order adds up its rank over 1 month and over 3.</p><p>“Heating up” means that a theme ranks at least ${P.meta.rules.THEME_TURN} places higher over 1 month than over 3, and is ahead of SPY. “Cooling down” is the reverse, for one that is ahead over 3 months.</p><p>A strong theme tells you where to look, not what will happen. In a test on the past 10 years, with these same lists, the strongest fifth did only 0.3% a month better than the average theme over the next month, which could be luck. Themes that were heating up did no better at all. Also, and several stocks from one theme are closer to one big trade than to several.</p>`;
+}
+$('#h-list').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (!b) return; const on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', on); b.nextElementSibling.hidden = !on });
 
 // ---------- candle charts (TradingView Lightweight Charts) ----------
 const off = new Set(), RANGES = {'3M': 63, '6M': 126, '1Y': 252, '2Y': 600};
@@ -297,7 +323,7 @@ seg($('#c-frame'), ['Daily', 'Weekly'], 'Daily', f => { candles.frame = f; candl
 function openCard(t, tickers) {
   const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const n = P.notes[t], i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
   const hits = Object.entries(P.setups).flatMap(([k, l]) => l.filter(r => r.t === t).map(r => [k, r])), broke = hits.find(([, r]) => r.level)?.[1].level;
-  const tags = hits.map(([k, r]) => tag({leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
+  const tags = hits.map(([k, r]) => tag({plan: 'Passes your plan', almost: 'One rule short of your plan', leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
   $('#c-name').innerHTML = s.kind === 'index' ? esc(s.name) : `${esc(t)}<span>${esc(s.name)}</span>`;
   $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${n?.does || s.group ? `<span>${esc(n?.does || s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
   const small = (v, x) => `${v} <small>${x}</small>`, left = daysTo(s.earnings), facts = s.kind === 'stock'
@@ -306,7 +332,22 @@ function openCard(t, tickers) {
     : [...(s.m3 == null ? [] : [['Against SPY', small(pct(s.m3), '3 months')]]), ...AVGS.map(k => ['From ' + k, pct(s[k])])];
   $('#c-facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('#c-both').classList.toggle('noted', !!n); $('#c-say').innerHTML = n ? say(n) : ''; $('#c-parts').innerHTML = n ? parts(n, true) : '';
-  if (!$('#card').open) { $('#card').showModal(); $('#card').focus() } candles.show(t, [[s.buy, 'Buy point', '#fff'], [broke, 'Breakout', '#a6a6a6']]); if (many) for (const n of [deck[i + 1], deck[i - 1]]) if (n) bars(n).catch(() => {});
+  const own = [...P.setups.plan, ...P.setups.almost].find(r => r.t === t); calculator(own, s);
+  if (!$('#card').open) { $('#card').showModal(); $('#card').focus() } candles.show(t, [own ? [own.top, 'Range top', '#fff'] : [s.buy, 'Buy point', '#fff'], [broke, 'Breakout', '#a6a6a6']]); if (many) for (const n of [deck[i + 1], deck[i - 1]]) if (n) bars(n).catch(() => {});
+}
+// The order of the plan, worked out from what only the owner can read off a chart at 10:30.
+function calculator(r, s) {
+  const box = $('#c-plan'); box.hidden = !r; if (!r) return box.innerHTML = '';
+  let cash = ''; try { cash = localStorage.getItem('account') || '' } catch { /* private window */ }
+  const field = (k, label, v = '') => `<label>${label}<input type="text" inputmode="decimal" autocomplete="off" data-k="${k}" value="${esc(v)}"></label>`;
+  box.innerHTML = `<h3>Your 10:30 order</h3><div class="fields">${field('high', '9:30–10:00 high')}${field('low', 'Low so far')}${field('now', 'Price, if already above')}${field('account', 'Account, $', cash)}</div><p class="out" aria-live="polite"></p>`;
+  const out = $('.out', box), tell = () => {
+    const v = Object.fromEntries($$('input', box).map(i => [i.dataset.k, parseFloat(i.value.replace(/[$,\s]/g, '')) || 0])); try { v.account ? localStorage.setItem('account', v.account) : localStorage.removeItem('account') } catch { /* private window */ }
+    if (!v.high || !v.low) return out.innerHTML = `The range top is $${price(r.top)}. Fill in the first two at 10:30 am Eastern. Your account size stays in this browser.`;
+    const o = planOrder({top: r.top, adr: s.adr, ...v}); if (!o) return out.textContent = 'Check the prices: the low can’t be above the high or the price.';
+    out.innerHTML = (o.skip.length ? `<b class="dn">Skip today</b>, because ${o.skip.join(', and ')}.<br>` : P.market.signs.filter(Boolean).length < 2 ? '<b class="dn">No new buys</b> while the market is bearish. For practice:<br>' : '') + (o.already ? `Buy at <b>$${price(o.limit)}</b>` : `Buy above <b>$${price(o.level)}</b>, pay at most <b>$${price(o.limit)}</b>`) + `, stop at <b>$${price(o.stop)}</b>.` + (o.shares == null ? ' Add your account size for the number of shares.' : ` <b>${plural(o.shares, 'share')}</b>, $${price(o.shares * o.limit)} in all, with $${price(o.shares * o.risk)} at risk.`);
+  };
+  box.oninput = tell; tell();
 }
 const step = by => { const i = deck.indexOf(card); if (deck.length > 1) openCard(deck[(i + by + deck.length) % deck.length]) };
 $('#c-prev').onclick = () => step(-1); $('#c-next').onclick = () => step(1); $('#c-close').onclick = () => $('#card').close();
@@ -321,7 +362,7 @@ $('#card').onclose = () => { if ($('#card').open) return; card = null; candles.t
   const look = () => {
     const s = q.value.trim(); if (!s) return close(); const T = s.toUpperCase(), n = plain(s), most = clamp(Math.floor((innerHeight - q.getBoundingClientRect().bottom - 32) / 40), 2, 6);
     hits = names.map(([t, name, o], i) => [t === T ? 0 : t && t.startsWith(T) ? 1 : name.startsWith(n) ? 2 : name.includes(' ' + n) ? 3 : n.length > 2 && name.includes(n) ? 4 : 9, i, o]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, most).map(x => x[2]); on = 0;   // the most traded come first
-    list.innerHTML = hits.map((h, i) => `<li id="hit${i}" role="option"><b>${h.kind === 'index' ? 'Index' : esc(h.t)}</b><span>${esc(h.name)}</span><i>${h.day == null ? '' : pct(h.day)}</i></li>`).join('') || `<li role="presentation" style="display:block;height:auto;cursor:auto"><p>${P ? `No match. Search covers S&amp;P 1500 and Nasdaq-100 stocks priced $${P.meta.rules.MIN_PRICE} to $${P.meta.rules.MAX_PRICE}, and sector funds.` : 'Still loading prices.'}</p></li>`;
+    list.innerHTML = hits.map((h, i) => `<li id="hit${i}" role="option"><b>${h.kind === 'index' ? 'Index' : esc(h.t)}</b><span>${esc(h.name)}</span><i>${h.day == null ? '' : pct(h.day)}</i></li>`).join('') || `<li role="presentation" style="display:block;height:auto;cursor:auto"><p>${P ? `No match. Search covers US stocks with $${P.meta.rules.MIN_DOLLAR_VOLUME / 1e6} million traded a day, priced $${P.meta.rules.MIN_PRICE} to $${P.meta.rules.MAX_PRICE}, and sector funds.` : 'Still loading prices.'}</p></li>`;
     list.hidden = false; q.setAttribute('aria-expanded', true); mark();
   };
   const pick = i => { const h = hits[i]; if (!h || list.hidden) return; q.value = ''; close(); q.blur(); openCard(h.t, [h.t]) };
@@ -342,7 +383,7 @@ $('#card').onclose = () => { if ($('#card').open) return; card = null; candles.t
 $('#home').innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${[[8.6, 14, .95], [6.3, 11, .62]].map(([r, n, size]) => Array.from({length: n}, (_, i) => { const a = (i + (n === 11 ? .4 : 0)) / n * 6.283; return `<circle cx="${(11 + r * Math.cos(a)).toFixed(2)}" cy="${(11 + r * Math.sin(a)).toFixed(2)}" r="${(size * (.8 + .4 * ((i * 7) % 5) / 4)).toFixed(2)}"/>` }).join('')).join('')}</svg>`;   // the o of Portal
 
 // ---------- which page is showing ----------
-const TITLES = {environment: 'Market environment', leading: 'Leading & lagging'};
+const TITLES = {environment: 'Market environment', leading: 'Leading & lagging', themes: 'Themes', trainer: 'Replay Trainer'};
 const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', setups: 'episodic-pivots', stocks: 'episodic-pivots', swing: 'episodic-pivots', top: 'episodic-pivots', scanner: 'episodic-pivots',
   'top-10': 'episodic-pivots', 'inside-days': 'episodic-pivots', 'near-breakout': 'near-breakouts', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
 let page = null;
@@ -350,7 +391,7 @@ function route() {
   let h = location.hash.slice(1).replace(/^setups\//, ''); h = OLD[h] || h; const list = [...KINDS.keys()].find(k => slug(k) === h), next = list || h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
   const [title, lists] = Object.entries(PAGES).find(([, l]) => l.includes(list)) ?? [TITLES[page]], view = list ? 'setups' : page, link = '#' + (list ? slug(lists[0]) : page);
   document.documentElement.classList.toggle('home', page === 'home'); document.title = title ? `${list ? KINDS.get(list)[0] : title}, Market Portal` : 'Market Portal';
-  for (const id of ['environment', 'setups', 'leading']) $('#v-' + id).hidden = id !== view;
+  for (const id of ['environment', 'setups', 'leading', 'themes', 'trainer']) $('#v-' + id).hidden = id !== view;
   for (const a of $$('#pages a')) a.hash === link ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (list) {
     kind = list; all = false; $('#s-title').textContent = title; if (P) setups();
@@ -358,6 +399,7 @@ function route() {
   }
   scrollTo(0, 0);
   if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
+  page === 'trainer' ? trainer.show() : trainer.hide();
   if (P) visible();
 }
 addEventListener('hashchange', route);
@@ -369,7 +411,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button,a,li[data-t]'); if (!b) return;
   if (b.id === 's-more') { all = true; setups(true); return $$('#s-list h3 button')[FEW].focus({preventScroll: true}) }
   if (b.id === 's-copy') { try { await navigator.clipboard.writeText(rows.map(s => s.t).join(',')); toast(`Copied ${plural(rows.length, 'ticker')}, ready to paste into TradingView`) } catch { toast('This browser blocked copying') } return }
-  const open = b.dataset.open || b.dataset.t; if (!open || b.dataset.t && getSelection().toString()) return; tip.hidden = true; const box = b.closest('.sides>div,#flow,#e-indexes');
+  const open = b.dataset.open || b.dataset.t; if (!open || b.dataset.t && getSelection().toString()) return; tip.hidden = true; const box = b.closest('.sides>div,#flow,#e-indexes,.of');
   $('#card').style.transformOrigin = `${e.clientX || innerWidth / 2}px ${e.clientY || innerHeight / 2}px`;
   openCard(open, b.closest('#s-list') ? rows.map(s => s.t) : box ? $$('[data-open]', box).map(x => x.dataset.open) : [open]);
 });
@@ -383,14 +425,14 @@ addEventListener('keydown', e => {
 // ---------- start, and pick up new prices without a reload ----------
 function render(fresh) {
   const M = P.meta;
-  environment(); sectors(); setups(fresh); leading(); if (page === 'home') front(M, P.market.indexes.map(i => [i.name, i.day]));
-  $('#foot').innerHTML = `<span class="asof"></span>. ${M.stocks < M.wanted * .95 ? `Only ${num(M.stocks)} of ${num(M.wanted)} stocks loaded. ` : ''}From Yahoo Finance, may be delayed. Index members from Wikipedia. For research, not advice. Charts by <a href="https://www.tradingview.com/">TradingView</a> Lightweight Charts™, Copyright © 2026 TradingView, Inc.`;
+  environment(); sectors(); setups(fresh); leading(); themes(); if (page === 'home') front(M, P.market.indexes.map(i => [i.name, i.day]));
+  $('#foot').innerHTML = `<span class="asof"></span>. ${M.stocks < M.wanted * .95 ? `Only ${num(M.stocks)} of ${num(M.wanted)} stocks loaded. ` : ''}From Yahoo Finance, may be delayed. Index members from Wikipedia, other listings from Nasdaq Trader. For research, not advice. Charts by <a href="https://www.tradingview.com/">TradingView</a> Lightweight Charts™, Copyright © 2026 TradingView, Inc.`;
   stamp(M); visible(); if (card) openCard(card);
 }
 async function load(fresh) { take(await json('data.json')); render(fresh) }
 async function check() { if (document.hidden || !P) return; stamp(P.meta); try { const v = await json('version.json'); if (v.built !== P.meta.built) { await load(true); toast('Prices updated') } } catch { /* offline: try again next time */ } }
 route();
-load().catch(e => { console.error(e); for (const id of ['e-say', 's-note', 'l-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
+load().catch(e => { console.error(e); for (const id of ['e-say', 's-note', 'l-say', 'h-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
 setInterval(check, 120000); document.addEventListener('visibilitychange', check);
 let resized; new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (P) visible() }, 80) }).observe($('main')); document.fonts?.ready.then(() => { if (P) { flow.box = ''; visible() } });
 }

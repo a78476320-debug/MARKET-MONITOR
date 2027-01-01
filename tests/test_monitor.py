@@ -387,7 +387,7 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
     assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
     listed = {r["t"] for rows in page["setups"].values() for r in rows}
-    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum"]
+    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum", "plan", "almost"]
     assert set(page["notes"]) == listed | set(page["leaders"]["stocks"]["leading"]) | set(page["leaders"]["stocks"]["lagging"])
     assert list(page["earnings"].values()) == [dt.date(2026, 1, 20)] and len(page["market"]["signs"]) == 3
     for rows in page["setups"].values():      # the ones to trade now come first

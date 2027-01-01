@@ -7,7 +7,7 @@ import argparse, datetime as dt, json, os, pathlib, shutil, sys
 import numpy as np
 import pandas as pd
 
-from monitor import calc, data, market, settings as s, stocks, writeup
+from monitor import calc, data, market, plan, settings as s, stocks, themes, writeup
 
 SITE = data.ROOT / "site"
 MINI_DAYS = 40
@@ -66,7 +66,7 @@ def write(path, obj):
 
 # ---------- the page's data ----------
 
-def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=lambda tickers: {}, does={}, today=None):
+def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=lambda tickers: {}, does={}, today=None, groups_of=None):
     close = px["Close"]
     bench = close[s.BENCHMARK]
     group_of = lambda tickers: {k: v[[t for t in tickers if t in close.columns]] for k, v in px.items()}
@@ -74,7 +74,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
     df = stocks.measure(members, bench, info, share, live).sort_values("dollars", ascending=False)   # the search offers the most traded first
     shown = df[stocks.in_budget(df)]        # ratings, industry ranks and breadth use every stock, the page only has these
     groups = stocks.industries(df)
-    setups = {"leader": stocks.market_leaders(shown, groups), "near": stocks.near_breakout(shown), **stocks.setup_lists(shown)}
+    setups = {"leader": stocks.market_leaders(shown, groups), "near": stocks.near_breakout(shown), **stocks.setup_lists(shown), **plan.scan(members, shown)}
 
     funds = group_of(etfs)["Close"]
     fund_avgs = calc.averages(funds)
@@ -96,7 +96,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
         v = v.reindex(c.index)
         return {"days": market.distribution_days(c, v), "window": s.DIST_WINDOW, "rally": market.follow_through(c, low.reindex(c.index), v)}
 
-    indexes, breadth = [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], market.breadth(df)
+    indexes, breadth = [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], market.breadth(df[[bool(info[t]["lists"]) for t in df.index]])       # index members only, so that the market call means what it always has
     signs = market.signs(indexes, breadth)
     said = reports(shortlist)
     today = today or pd.Timestamp.now(tz="America/New_York").date()
@@ -113,11 +113,11 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
                  "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MAX_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MAX_TO_BUY", "BREAKOUT_VOLUME",
                                                      "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT", "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP",
                                                      "LEADER_RS", "LEADER_GROUP", "LEADER_FROM_HIGH", "NEAR_CLIMB", "NEAR_TO_BUY", "BASE_MIN_BARS",
-                                                     "REPORT_DAYS", "BULLISH_ABOVE", "BULLISH_BREADTH")}},
+                                                     "REPORT_DAYS", "THEME_TURN", "BULLISH_ABOVE", "BULLISH_BREADTH")}},
         "market": {"indexes": indexes, "breadth": breadth, "signs": signs},
         "main": [t for t in funds if t.startswith("XL")],       # the 11 sectors of the S&P 500
         "setups": {k: first(rows) for k, rows in setups.items()}, "notes": notes,
-        "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
+        "themes": themes.rank(df, close[df.index], bench, groups_of or {}), "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
         "minis": {t: mini(px, t) for t in listed},
         "earnings": {t: r["next"] for t, r in said.items() if r["next"]},
         "stocks": {"cols": STOCK_COLUMNS, "rows": shown.assign(t=shown.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
@@ -159,7 +159,7 @@ def main():
         page, charted = assemble(px, info, etfs, live=live, closes=closes,
                                  volume_final=not today or now >= closes + pd.Timedelta(hours=1),
                                  share=calc.volume_share((now - opens) / (closes - opens)) if live else 1.0,
-                                 reports=data.reports, does=data.companies())
+                                 reports=data.reports, does=data.companies(), groups_of=themes.load())
     except Exception as e:
         if not intraday:
             raise
