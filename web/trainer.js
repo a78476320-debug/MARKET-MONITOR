@@ -31,7 +31,7 @@ const trainer = (() => {
     vol = chart.addSeries(LW.HistogramSeries, {priceScaleId: '', lastValueVisible: false, priceLineVisible: false}); vol.priceScale().applyOptions({scaleMargins: {top: .86, bottom: 0}});
     lines = averages().map(a => ({...a, s: chart.addSeries(LW.LineSeries, {color: css(a.c), lineWidth: a.n === 10 ? 1 : 2, lineStyle: a.n === 50 ? 2 : 0, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false})}));
     const upTo = [...Array(shown + 1).keys()]; series.setData(upTo.map(candle)); vol.setData(upTo.map(bar)); lines.forEach(l => l.s.setData(upTo.map(l.at).filter(Boolean)));
-    level(it.top, '#fff', 'Range top'); if (state !== 'ask' && it.on != null && shown >= it.on) bought(); marks(); fit();
+    level(it.top, '#fff', 'Range top'); if (state !== 'ask') replay.shape(chart, it, it.now, fake, scale()); if (state !== 'ask' && it.on != null && shown >= it.on) bought(); marks(); fit();
   }
   const level = (v, color, title) => series.createPriceLine({price: v * scale(), color, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: '#000', title});
   const bought = () => level(it.stop, css('--down'), 'Stop');
@@ -58,6 +58,7 @@ const trainer = (() => {
   }
   function answer(buy) {
     if (state !== 'ask') return; it.buyIt = buy; log.push({n: it.n, buy, r: it.r ?? null}); save(); state = 'play';
+    replay.shape(chart, it, it.now, fake, scale());
     $('#t-ask').innerHTML = `<div class="say"><p>${buy ? 'You bought it' : 'You skipped it'}. This is what came next.</p></div><div class="acts"><button class="act line" id="t-end">Show the end <kbd>N</kbd></button></div>`; $('#t-end').onclick = finish;
     if (calm) return finish(); timer = setInterval(() => { if (!here) return; if (shown >= it.c.length - 1) return finish(); shown++; series.update(candle(shown)); vol.update(bar(shown)); lines.forEach(l => { const q = l.at(shown); if (q) l.s.update(q) }); if (shown === it.on) bought(); if ([it.on, it.sale, it.at].includes(shown)) marks(); fit() }, 160);
   }
@@ -68,7 +69,7 @@ const trainer = (() => {
     const story = {none: 'It never broke out within 10 days, so there was no trade.', gap: 'It opened more than 1 ADR above the range top, so the plan skips it.', stop: `It broke out at ${money(it.buy ?? 0)}, then hit the stop${held}.`,
       even: `A third was sold on day 4, and the rest at the buy price or a little below${held}.`, trail: `${it.sale != null ? 'A third was sold on day 4, and the rest' : 'All of it was sold'} at the first close below the 10-day average${held}.`}[it.end];
     const word = it.r == null ? '' : it.buyIt ? (it.r > 0 ? 'You made money on it.' : 'You lost money on it.') : it.r > 0 ? 'You missed a winner.' : 'You avoided a loss.';
-    $('#t-ask').innerHTML = `<div class="say"><div><span class="tag good">${esc(it.t)}</span></div><p>${esc(it.name)}, on ${day}</p></div>${it.r == null ? '' : `<p class="big">${R(it.r)}</p>`}<p class="tell">${word} ${story}</p><div class="acts"><button class="act" id="t-next">Next chart <kbd>N</kbd></button></div>`;
+    $('#t-ask').innerHTML = `<div class="say"><div><span class="tag good">${esc(it.t)}</span></div><p>${esc(it.name)}, on ${day}</p></div>${it.r == null ? '' : `<p class="big">${R(it.r)}</p>`}<p class="tell">${word} ${story}${it.vcp || it.wedge ? ` Before the buy it had ${it.vcp && it.wedge ? 'a VCP and a wedge' : it.vcp ? 'a VCP' : 'a wedge'}, drawn in gold.` : ''}</p><div class="acts"><button class="act" id="t-next">Next chart <kbd>N</kbd></button></div>`;
     $('#t-next').onclick = next; if (!document.activeElement || document.activeElement === document.body) $('#t-next').focus({preventScroll: true});
   }
   async function next() {

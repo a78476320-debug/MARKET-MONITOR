@@ -7,7 +7,7 @@ import argparse, datetime as dt, json, os, pathlib, shutil, sys
 import numpy as np
 import pandas as pd
 
-from monitor import calc, data, market, plan, settings as s, stocks, themes, writeup
+from monitor import calc, data, market, patterns, plan, settings as s, stocks, themes, writeup
 
 SITE = data.ROOT / "site"
 MINI_DAYS = 40
@@ -66,6 +66,20 @@ def write(path, obj):
 
 # ---------- the page's data ----------
 
+def shapes(px, df, tickers):
+    """The VCP or wedge that each stock is resting in, for those that have one."""
+    out = {}
+    for t in tickers:
+        high, low, volume = (px[k][t].to_numpy(float) for k in ("High", "Low", "Volume"))
+        if len(high) < 64 or np.isnan(high[-64:]).any() or not df.adr[t] > 0:
+            continue
+        start = plan.base(high, low, px["Close"].index, df.adr[t])[1]
+        found = patterns.find(high, low, volume, len(high) - 1 - start, df.adr[t])
+        if found:
+            out[t] = found
+    return out
+
+
 def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=lambda tickers: {}, does={}, today=None, groups_of=None):
     close = px["Close"]
     bench = close[s.BENCHMARK]
@@ -83,12 +97,11 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
     sectors = {t: {"t": t, "name": etfs[t]["name"], "last": funds[t].iloc[-1], "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100, "m3": ahead[t],
                    **{k: (funds[t].iloc[-1] / a[t].iloc[-1] - 1) * 100 for k, a in fund_avgs.items()}} for t in funds}
 
-    leaders = {"sectors": stocks.leaders(ahead), "stocks": stocks.leaders(shown.m3[stocks.liquid(shown)])}
+    leaders = {"stocks": stocks.leaders(shown.m3[stocks.liquid(shown)])}
     extremes = [*leaders["stocks"]["leading"], *leaders["stocks"]["lagging"]]
     listed = list(dict.fromkeys(r["t"] for rows in setups.values() for r in rows))
     shortlist = list(dict.fromkeys([*listed, *extremes]))   # these get a write-up. Earnings are asked for one stock at a time, so not for all
-    drawn = dict.fromkeys([*leaders["sectors"]["leading"], *leaders["sectors"]["lagging"]])
-    paths = fund_paths[list(drawn)].join(calc.against(close[extremes], bench))
+    paths = calc.against(close[extremes], bench)
 
     # Distribution days need final volume, so an unfinished day is left out.
     def selling(t):
@@ -118,7 +131,7 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=
         "main": [t for t in funds if t.startswith("XL")],       # the 11 sectors of the S&P 500
         "setups": {k: first(rows) for k, rows in setups.items()}, "notes": notes,
         "themes": themes.rank(df, close[df.index], bench, groups_of or {}), "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
-        "minis": {t: mini(px, t) for t in listed},
+        "minis": {t: mini(px, t) for t in listed}, "shapes": shapes(px, df, listed),
         "earnings": {t: r["next"] for t, r in said.items() if r["next"]},
         "stocks": {"cols": STOCK_COLUMNS, "rows": shown.assign(t=shown.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
         "charts": {"list": charted, "per_file": PER_FILE, "dates": list(close.index)},
@@ -153,7 +166,7 @@ def main():
         info, etfs = data.members(), data.sectors()
         needed = list(dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values(), s.BENCHMARK]))
         tickers = list(dict.fromkeys([*needed, *etfs, *info]))
-        px = data.clean(data.fill_gaps(data.download(tickers), needed), tickers, needed)
+        px = data.clean(data.fix_splits(data.fill_gaps(data.download(tickers), needed)), tickers, needed)
         today = px["Close"].index[-1].date() == now.date()
         live = bool(today and now < closes)
         page, charted = assemble(px, info, etfs, live=live, closes=closes,

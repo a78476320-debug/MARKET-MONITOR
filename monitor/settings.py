@@ -89,3 +89,11 @@ PLAN_MAX_PRICE = 133.33   # $: three shares have to fit in a fifth of the accoun
 # Themes
 THEME_MIN_STOCKS = 4      # a theme with fewer that loaded is left out
 THEME_TURN = 15           # places gained or lost, 1 month against 3, for a theme that is heating up or cooling down
+
+# Shapes within a range: labels only, not rules of the plan
+VCP_DAYS = 10           # shortest range that can hold one
+VCP_STEP = 1.0          # a pullback is a fall of at least this many ADRs
+VCP_SHRINK = 0.8        # each pullback at most this part of the one before
+WEDGE_DAYS = 7
+WEDGE_TOUCH = 0.3       # a bar this many ADRs from a line touches it
+WEDGE_CLOSE = 0.6       # the lines end at most this part as far apart as they were

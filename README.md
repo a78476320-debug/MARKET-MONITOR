@@ -31,9 +31,13 @@ python -m pytest -q
 - **Front page**: North America at night, made of dots, beside the name, a greeting and what the two indexes did today.
 - **Market environment**: whether the market is bullish or bearish, and the Nasdaq 100 and S&P 500 against their 10 and 21 EMA and 50 and 200 SMA, with distribution and follow-through days, beside the 11 sectors against SPY.
 - **Setups**: three pages, which drop down from Setups in the menu, each with a switch between its lists. My plan has the stocks that pass every rule of the owner's breakout plan, and those that miss one, and the chart of each works out the 10:30 order. Qullamaggie has episodic pivots, breakouts and near breakouts, the other momentum leaders and market leaders. Every stock has a short write-up: its trend, relative strength and earnings, when it is likely to break out, and whether it is good to trade now. Its chart shows the longer version.
-- **Leading & lagging**: the strongest and weakest sectors and stocks against SPY over 3 months.
-- **Themes**: 48 groups of stocks that move together, ranked by their middle stock against SPY over 1 and 3 months. In a test on 2016 to 2026, strong themes did not reliably stay strong.
-- **Replay Trainer**: 480 real charts of the past, stopped before the breakout. Buy or skip, then see the result by the exits of the plan. Answers are kept in the browser. `python trainer.py` makes a new set.
+- **Themes**: 48 groups of stocks that move together, ranked by their middle stock against SPY over 1 and 3 months, with the strongest and weakest single stocks below. In a test on 2016 to 2026, strong themes did not reliably stay strong.
+- **Replay Trainer**: three kinds of practice, with answers kept in the browser. The quiz has 480 real charts of the past, stopped before the breakout: buy or skip, then see the result by the exits of the plan. Home runs plays the 99 past trades that made 3R or more step by step, each beside a lookalike that failed. Entry practice has real mornings on 5-minute bars, stopped at 10:30 to work out the order.
+- `python trainer.py` makes new charts for the first two, which also resets the numbers that saved answers go by. `python practice.py` makes new mornings, from the last 60 days that Yahoo keeps.
+
+## VCPs and wedges
+
+`monitor/patterns.py` finds them and the charts draw them in gold. They are labels, not rules. In 10 years of trades by the plan, those with a VCP made -0.23R on average against -0.09R for other rests of 10 days or more, and those with a wedge -0.14R against -0.13R.
 
 ## Which stocks
 

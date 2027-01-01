@@ -1,8 +1,8 @@
 import json, pathlib, shutil, subprocess, sys
 import numpy as np, pandas as pd, pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-import trainer, universe
-from monitor import plan, settings as s, themes
+import practice, trainer, universe
+from monitor import patterns, plan, settings as s, themes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -139,3 +139,78 @@ def test_busy_enough():
     days = pd.bdate_range("2026-01-01", periods=30)
     px = {"Close": pd.DataFrame({"ok": 20.0, "cheap": 3.0, "dear": 400.0, "theme": 400.0, "quiet": 20.0}, days), "Volume": pd.DataFrame({"ok": 1e6, "cheap": 1e7, "dear": 1e6, "theme": 1e6, "quiet": 1e5}, days)}
     assert universe.busy_enough(px, {"theme"}) == ["ok", "theme"]
+
+
+# ---------- shapes, home runs and mornings ----------
+
+def zigzag(*points):
+    """Daily highs and lows along straight lines between (day, price) points."""
+    mid = np.interp(np.arange(points[-1][0] + 1), *zip(*points))
+    return mid * 1.005, mid * .995
+
+
+def test_vcp_needs_shrinking_pullbacks_and_quiet_volume():
+    high, low = zigzag((0, 100), (5, 85), (10, 98), (14, 90), (18, 97), (20, 94), (22, 96))
+    quiet = np.r_[np.full(18, 100.), np.full(5, 40.)]
+    v = patterns.vcp(high, low, quiet, 0, 2.0)
+    assert len(v["depths"]) == 3 and v["depths"] == sorted(v["depths"], reverse=True)
+    assert v["legs"][0][0] == 22 and v["legs"][0][2] == 17          # bars back from the last one
+    assert patterns.vcp(high, low, quiet[::-1], 0, 2.0) is None     # volume rose
+    grows = zigzag((0, 100), (5, 92), (10, 99), (16, 84), (22, 96))
+    assert patterns.vcp(*grows, quiet, 0, 2.0) is None
+
+
+def test_wedge_needs_lines_that_close_in():
+    high, low = zigzag((0, 100), (4, 86), (8, 97.5), (12, 89), (16, 95), (19, 91.5), (21, 93))
+    w = patterns.wedge(high, low, 0, 3.0)
+    assert w and w["up"][1] > w["up"][3] > w["low"][3] > w["low"][1]
+    box = zigzag((0, 100), (4, 90), (8, 100), (12, 90), (16, 100), (19, 90), (21, 95))
+    assert patterns.wedge(*box, 0, 3.0) is None
+
+
+def test_order_of_a_morning_is_the_order_of_the_plan():
+    q = practice.order(50, 5, 50.40, 49, 50)
+    assert (q["level"], q["limit"], q["stop"], q["skip"]) == (50.45, 50.70, 48.95, [])
+    assert practice.order(50, 5, 50.40, 49, 51)["limit"] == 51
+    assert practice.order(50, 3, 50.40, 49, 50)["skip"] == ["wide"] and "far" in practice.order(50, 5, 53, 52, 52)["skip"]
+
+
+def test_fill_after_half_past_ten():
+    n = practice.FULL
+    flat = lambda: [np.full(n, 50.0), np.full(n, 50.1), np.full(n, 49.9), np.full(n, 50.0)]
+    q = practice.order(50, 5, 50.40, 49, 50)
+    assert practice.fill(*flat(), 50, q) is None
+    o, h, l, c = flat()
+    h[5] = 51                                                        # before 10:30 doesn't count
+    assert practice.fill(o, h, l, c, 50, q) is None
+    h[20] = 50.6
+    assert practice.fill(o, h, l, c, 50, q) == (20, 50.45)
+    o, h, l, c = flat()
+    o[20:], h[20:], l[20:], c[20:] = 52, 52.1, 51.9, 52              # jumps over the limit, then comes back
+    assert practice.fill(o, h, l, c, 50, q) is None
+    l[30] = 50.5
+    assert practice.fill(o, h, l, c, 50, q) == (30, 50.70)
+    assert practice.fill(*flat(), 51, practice.order(50, 5, 50.40, 49, 51)) == (12, 51)
+
+
+def test_home_runs_on_the_site():
+    home = json.loads((ROOT / "web/trainer/home.json").read_text())
+    quiz = [c for i in range(24) for c in json.loads((ROOT / f"web/trainer/{i}.json").read_text())]
+    key = lambda c: (c["t"], c["from"])
+    asked = set(map(key, quiz))
+    for c in home["runs"]:
+        assert c["r"] >= trainer.HOME_RUN and c["twin"]["end"] == "stop" and c["now"] > c["days"] >= s.PLAN_REST[0]
+        assert ("n" in c) == (key(c) in asked) and ("n" not in c or key(quiz[c["n"]]) == key(c))
+        assert key(c["twin"]) not in asked                           # it would give the answer away
+    assert len({key(c["twin"]) for c in home["runs"]}) == len(home["runs"])
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_mornings_agree_with_the_order_calculator():
+    mornings = json.loads((ROOT / "web/entries.json").read_text())
+    ask = [{k: m[k] for k in ("top", "adr", "high", "low", "now")} for m in mornings]
+    script = f"const f=require({json.dumps(str(ROOT / 'web' / 'order.js'))});console.log(JSON.stringify({json.dumps(ask)}.map(f)))"
+    got = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    for m, q in zip(mornings, got):
+        assert (q["level"], q["limit"], q["stop"], bool(q["skip"])) == (m["level"], m["limit"], m["stop"], bool(m["skip"])), m["t"]
+        assert max(m["five"][1][78:84]) / 100 == m["high"] and min(m["five"][2][78:90]) / 100 == m["low"]

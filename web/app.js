@@ -207,10 +207,11 @@ const say = n => `<div>${tag(n.verdict)}${n.now ? tag(n.now) : ''}</div><p>${esc
 const solid = t => esc(t).replace(/(\d-)(?=[a-z])/g, '$1\u2060');   // keeps 52-week on one line
 const parts = (n, full) => ['trend', 'strength', 'earnings', 'breakout'].map(k => { const [good, state, ...text] = n[k];
   return `<li${good ? ' class="y"' : ''}><i class="dot"></i><b>${esc(state)}<span class="sr">, ${good ? 'in its favour' : 'not in its favour'}</span></b><p>${solid(text[+!!full]).replace(k === 'breakout' ? /\$[\d.]+/ : /$^/, '<strong>$&</strong>')}</p></li>` }).join('');
+const shapes = t => { const h = P.shapes[t]; return h ? (h.vcp ? tag('VCP') : '') + (h.wedge ? tag('Wedge') : '') : '' };
 const checks = r => `<ul class="checks">${r.rules.map(([name, ok, why]) => `<li class="${ok ? 'y' : ''}"><i class="dot"></i><b>${esc(name)}<span class="sr">, ${ok ? 'passes' : 'misses'}</span></b><p>${esc(why)}</p></li>`).join('')}</ul>`;
 const ready = r => { const up = P.market.signs.filter(Boolean).length >= 2, no = r.rules.find(x => !x[1]), first = s => s[0].toLowerCase() + s.slice(1);
   const n = P.notes[r.t], view = n && !['Wait for the market', 'Good to trade'].includes(n.verdict) ? `<p class="mute">The portal’s own view is “${esc(n.verdict)}”: ${esc(n.say)}</p>` : '';
-  return `<div>${tag(no ? 'One rule short' : up ? 'Passes' : 'Wait for the market')}${r.short ? tag('Short base') : ''}</div><p>${no ? `It misses “${first(no[0])}”: ${esc(no[2])}. ` : ''}The range top is <strong>$${price(r.top)}</strong>. Skip it above <strong>$${price(r.skip)}</strong>, which is 1 ADR higher.</p>${view}` };
+  return `<div>${tag(no ? 'One rule short' : up ? 'Passes' : 'Wait for the market')}${r.short ? tag('Short base') : ''}${shapes(r.t)}</div><p>${no ? `It misses “${first(no[0])}”: ${esc(no[2])}. ` : ''}The range top is <strong>$${price(r.top)}</strong>. Skip it above <strong>$${price(r.skip)}</strong>, which is 1 ADR higher.</p>${view}` };
 function stock(s, i) {
   const n = P.notes[s.t], r = planned(kind) && P.setups[kind].find(x => x.t === s.t);
   return `<li data-t="${esc(s.t)}" style="--i:${i}"><div class="who"><div><h3><button data-open="${esc(s.t)}"><b>${esc(s.t)}</b>${esc(s.name)}</button></h3><p>${esc(n.does)}</p></div>
@@ -244,16 +245,13 @@ function rules() {
     <p>Breaking out is not the same as making money. In a test on five years of prices, buying breakouts by fixed rules won fewer than 1 in 3 trades and lost money, and episodic pivots about broke even. So use the lists to find charts, not as signals.</p>`;
 }
 
-// ---------- leading and lagging ----------
-let what = 'Sectors';
-seg($('#l-kind'), ['Sectors', 'Stocks'], what, k => { what = k; leading() });
+// ---------- the strongest and weakest single stocks, under the themes ----------
 function leading() {
-  const G = P.leaders[what.toLowerCase()], stock = what === 'Stocks', call = t => stock ? t : S.get(t).name, inside = n => /^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n;
-  const does = (t, w) => stock || !/s$/.test(call(t)) ? w + 's' : w, [a, z] = [G.leading[0], G.lagging[0]];
-  $('#l-say').textContent = `The strongest and weakest ${stock ? 'liquid stocks' : `of ${Object.keys(P.sectors).length} sector funds`} against SPY over 3 months. ${call(a)} ${does(a, 'lead')}, ${stock ? z : inside(call(z))} ${does(z, 'trail')}.`;
+  const G = P.leaders.stocks;
+  $('#l-say').textContent = `The strongest and weakest liquid stocks against SPY over 3 months. ${G.leading[0]} leads, ${G.lagging[0]} trails.`;
   $('#l-sides').innerHTML = ['leading', 'lagging'].map(side => { const all = G[side].flatMap(t => P.paths[t]), lo = Math.min(0, ...all), hi = Math.max(0, ...all), y = v => 3 + (hi - v) / (hi - lo || 1) * 46, lead = side === 'leading';
-    return `<div class="${lead ? 'lead' : 'lag'}"><h2>${lead ? 'Leading' : 'Lagging'}</h2>` + G[side].map((t, i) => { const s = S.get(t), p = P.paths[t], line = path(p.map((v, j) => [j * 200 / (p.length - 1), y(v ?? 0)]));
-      return `<button data-open="${esc(t)}" style="--i:${i}"><span><b>${esc(stock ? t : s.name)}</b><small>${esc(stock ? s.name : t)}</small></span><svg class="wipe" viewBox="0 0 200 52" preserveAspectRatio="none" aria-hidden="true"><path d="${line}V${y(0)}H0z" fill="currentColor" opacity=".12"/><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="currentColor" stroke-width="1.75" fill="none" vector-effect="non-scaling-stroke"/></svg><span class="v">${pct(s.m3, Math.abs(s.m3) >= 100 ? 0 : 1)}</span></button>` }).join('') + '</div>' }).join('');
+    return `<div class="${lead ? 'lead' : 'lag'}"><h3>${lead ? 'Strongest' : 'Weakest'}</h3>` + G[side].map((t, i) => { const s = S.get(t), p = P.paths[t], line = path(p.map((v, j) => [j * 200 / (p.length - 1), y(v ?? 0)]));
+      return `<button data-open="${esc(t)}" style="--i:${i}"><span><b>${esc(t)}</b><small>${esc(s.name)}</small></span><svg class="wipe" viewBox="0 0 200 52" preserveAspectRatio="none" aria-hidden="true"><path d="${line}V${y(0)}H0z" fill="currentColor" opacity=".12"/><path d="M0 ${y(0)}H200" stroke="var(--edge)" vector-effect="non-scaling-stroke"/><path d="${line}" stroke="currentColor" stroke-width="1.75" fill="none" vector-effect="non-scaling-stroke"/></svg><span class="v">${pct(s.m3, Math.abs(s.m3) >= 100 ? 0 : 1)}</span></button>` }).join('') + '</div>' }).join('');
 }
 
 // ---------- themes ----------
@@ -305,6 +303,7 @@ const candles = {
     for (const [at, title, color] of this.levels) if (at) k.createPriceLine({price: at, color, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: '#000', title});
     const m = new Map((w ? weekly(this.spy) : this.spy).map(b => [b.time, b.close])), line = d.filter(b => m.has(b.time)), base = line.length && line[0].close / m.get(line[0].time);
     const r = ch.addSeries(LW.LineSeries, {color: css('--text'), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: {type: 'price', precision: 0, minMove: 1}}, 1); r.setData(line.map(b => ({time: b.time, value: b.close / m.get(b.time) / base * 100}))); ch.panes()[1].setHeight(86);
+    if (!w && P.shapes[this.t]) replay.shape(ch, P.shapes[this.t], d.length - 1, i => d[i].time);
     ch.subscribeCrosshairMove(p => this.say(p)); this.say(); this.zoom();
   },
   say(p) {
@@ -323,7 +322,7 @@ seg($('#c-frame'), ['Daily', 'Weekly'], 'Daily', f => { candles.frame = f; candl
 function openCard(t, tickers) {
   const s = S.get(t); if (!s) return; if (tickers) deck = tickers; card = t; const n = P.notes[t], i = deck.indexOf(t), many = deck.length > 1 && i >= 0;
   const hits = Object.entries(P.setups).flatMap(([k, l]) => l.filter(r => r.t === t).map(r => [k, r])), broke = hits.find(([, r]) => r.level)?.[1].level;
-  const tags = hits.map(([k, r]) => tag({plan: 'Passes your plan', almost: 'One rule short of your plan', leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('');
+  const tags = hits.map(([k, r]) => tag({plan: 'Passes your plan', almost: 'One rule short of your plan', leader: 'Market leader', near: 'Near breakout', breakout: 'Breakout', gap: 'Episodic pivot', momentum: 'Momentum leader'}[k] + (r.level ? ` at ${price(r.level)}` : r.gap ? ' ' + pct(r.gap) : ''))).join('') + shapes(t);
   $('#c-name').innerHTML = s.kind === 'index' ? esc(s.name) : `${esc(t)}<span>${esc(s.name)}</span>`;
   $('#c-sub').innerHTML = `<b>${price(s.last)}</b>${pct(s.day, 2)}${n?.does || s.group ? `<span>${esc(n?.does || s.group)}</span>` : ''}${tags}`; $('#c-prev').hidden = $('#c-next').hidden = !many;
   const small = (v, x) => `${v} <small>${x}</small>`, left = daysTo(s.earnings), facts = s.kind === 'stock'
@@ -331,7 +330,7 @@ function openCard(t, tickers) {
       ['Daily range', s.adr == null ? 'n/a' : s.adr.toFixed(1) + '%'], [P.meta.live ? 'Est. volume' : 'Volume', s.volx == null ? 'n/a' : small(s.volx.toFixed(1) + '×', 'usual')]]
     : [...(s.m3 == null ? [] : [['Against SPY', small(pct(s.m3), '3 months')]]), ...AVGS.map(k => ['From ' + k, pct(s[k])])];
   $('#c-facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  $('#c-both').classList.toggle('noted', !!n); $('#c-say').innerHTML = n ? say(n) : ''; $('#c-parts').innerHTML = n ? parts(n, true) : '';
+  $('#c-both').classList.toggle('noted', !!n); $('#c-say').innerHTML = (n ? say(n) : '') + (P.shapes[t] ? `<p class="shape">${esc(replay.tell(P.shapes[t]))} It is only a label: in a 10-year test these shapes did no better than other setups.</p>` : ''); $('#c-parts').innerHTML = n ? parts(n, true) : '';
   const own = [...P.setups.plan, ...P.setups.almost].find(r => r.t === t); calculator(own, s);
   if (!$('#card').open) { $('#card').showModal(); $('#card').focus() } candles.show(t, [own ? [own.top, 'Range top', '#fff'] : [s.buy, 'Buy point', '#fff'], [broke, 'Breakout', '#a6a6a6']]); if (many) for (const n of [deck[i + 1], deck[i - 1]]) if (n) bars(n).catch(() => {});
 }
@@ -383,15 +382,17 @@ $('#card').onclose = () => { if ($('#card').open) return; card = null; candles.t
 $('#home').innerHTML = `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${[[8.6, 14, .95], [6.3, 11, .62]].map(([r, n, size]) => Array.from({length: n}, (_, i) => { const a = (i + (n === 11 ? .4 : 0)) / n * 6.283; return `<circle cx="${(11 + r * Math.cos(a)).toFixed(2)}" cy="${(11 + r * Math.sin(a)).toFixed(2)}" r="${(size * (.8 + .4 * ((i * 7) % 5) / 4)).toFixed(2)}"/>` }).join('')).join('')}</svg>`;   // the o of Portal
 
 // ---------- which page is showing ----------
-const TITLES = {environment: 'Market environment', leading: 'Leading & lagging', themes: 'Themes', trainer: 'Replay Trainer'};
+const TITLES = {environment: 'Market environment', themes: 'Themes', trainer: 'Replay Trainer', 'home-runs': 'Home runs', 'entry-practice': 'Entry practice'};
+const DRILLS = {trainer: [() => trainer, 'm-quiz', 'A real chart, stopped the evening before you would have to decide. Its name and dates stay hidden until you have.'], 'home-runs': [() => homeRuns, 'm-home', 'The biggest winners that followed your rules, one step at a time. Then a trade that looked the same and failed.'],
+  'entry-practice': [() => entry, 'm-entry', 'The morning of a real breakout on 5-minute bars, and the order your plan asks for at 10:30.']};
 const OLD = {market: 'environment', indexes: 'environment', 'breadth-history': 'environment', setups: 'episodic-pivots', stocks: 'episodic-pivots', swing: 'episodic-pivots', top: 'episodic-pivots', scanner: 'episodic-pivots',
-  'top-10': 'episodic-pivots', 'inside-days': 'episodic-pivots', 'near-breakout': 'near-breakouts', 'sector-ranking': 'leading', rotation: 'leading', sectors: 'leading'};   // links to earlier versions of the site
+  'top-10': 'episodic-pivots', 'inside-days': 'episodic-pivots', 'near-breakout': 'near-breakouts', 'sector-ranking': 'environment', rotation: 'themes', sectors: 'environment', leading: 'themes'};   // links to earlier versions of the site
 let page = null;
 function route() {
   let h = location.hash.slice(1).replace(/^setups\//, ''); h = OLD[h] || h; const list = [...KINDS.keys()].find(k => slug(k) === h), next = list || h in TITLES ? h : 'home'; if (next === page) return; page = next; tip.hidden = true;
-  const [title, lists] = Object.entries(PAGES).find(([, l]) => l.includes(list)) ?? [TITLES[page]], view = list ? 'setups' : page, link = '#' + (list ? slug(lists[0]) : page);
+  const [title, lists] = Object.entries(PAGES).find(([, l]) => l.includes(list)) ?? [TITLES[page]], view = list ? 'setups' : page in DRILLS ? 'trainer' : page, link = '#' + (list ? slug(lists[0]) : view);
   document.documentElement.classList.toggle('home', page === 'home'); document.title = title ? `${list ? KINDS.get(list)[0] : title}, Market Portal` : 'Market Portal';
-  for (const id of ['environment', 'setups', 'leading', 'themes', 'trainer']) $('#v-' + id).hidden = id !== view;
+  for (const id of ['environment', 'setups', 'themes', 'trainer']) $('#v-' + id).hidden = id !== view;
   for (const a of $$('#pages a')) a.hash === link ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (list) {
     kind = list; all = false; $('#s-title').textContent = title; if (P) setups();
@@ -399,7 +400,8 @@ function route() {
   }
   scrollTo(0, 0);
   if (page === 'home') { greet(); front(P?.meta ?? NOW, P?.market.indexes.map(i => [i.name, i.day]) ?? NOW.indexes); frontPage.show().catch(e => { console.error(e); document.body.classList.add('bare') }) } else frontPage.hide();
-  page === 'trainer' ? trainer.show() : trainer.hide();
+  for (const [k, [drill, box]] of Object.entries(DRILLS)) { $('#' + box).hidden = k !== page; if (k !== page) drill().hide() }
+  if (page in DRILLS) { $('#t-what').textContent = DRILLS[page][2]; for (const a of $$('#t-nav a')) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); DRILLS[page][0]().show() }
   if (P) visible();
 }
 addEventListener('hashchange', route);
@@ -432,7 +434,7 @@ function render(fresh) {
 async function load(fresh) { take(await json('data.json')); render(fresh) }
 async function check() { if (document.hidden || !P) return; stamp(P.meta); try { const v = await json('version.json'); if (v.built !== P.meta.built) { await load(true); toast('Prices updated') } } catch { /* offline: try again next time */ } }
 route();
-load().catch(e => { console.error(e); for (const id of ['e-say', 's-note', 'l-say', 'h-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
+load().catch(e => { console.error(e); for (const id of ['e-say', 's-note', 'h-say']) $('#' + id).textContent = 'The prices could not be loaded. Reload the page to try again.' });
 setInterval(check, 120000); document.addEventListener('visibilitychange', check);
 let resized; new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (P) visible() }, 80) }).observe($('main')); document.fonts?.ready.then(() => { if (P) { flow.box = ''; visible() } });
 }

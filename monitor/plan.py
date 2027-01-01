@@ -50,7 +50,7 @@ def check(high, low, close, dates, adr, mom):
         "price": (limit <= s.PLAN_MAX_PRICE, f"at most {money(limit)} at the break"),
     }
     return {"rules": [[NAMES[k], bool(ok), why] for k, (ok, why) in rules.items()], "top": top, "skip": top * (1 + adr / 100), "days": days,
-            "missed": sum(not ok for ok, _ in rules.values()), "short": bool((dates[-1] + pd.offsets.BDay(1) - dates[start]).days < s.PLAN_LONG)}
+            "run": round(float(run)), "tight": round(float(now / adr), 2), "missed": sum(not ok for ok, _ in rules.values()), "short": bool((dates[-1] + pd.offsets.BDay(1) - dates[start]).days < s.PLAN_LONG)}
 
 
 def scan(px, df):

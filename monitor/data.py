@@ -95,6 +95,32 @@ def previous_close(ticker):
     return t.history_metadata["chartPreviousClose"]
 
 
+def splits_of(ticker):
+    """Every split Yahoo knows of, as {day: shares for one}."""
+    try:
+        return {d.tz_localize(None).normalize(): float(n) for d, n in yf.Ticker(ticker).splits.items()}
+    except Exception:       # the library raises all sorts of things when Yahoo refuses, and then the prices stay as they are
+        return {}
+
+
+def fix_splits(px, splits=splits_of):
+    """Yahoo sometimes lists a split without adjusting the prices before it (EMBJ in November 2026), which looks like a crash.
+    Where a jump is the size of a split within a few days of it, the older prices are adjusted. Any other jump is real."""
+    change = px["Close"].ffill() / px["Close"].ffill().shift()
+    change = change.iloc[-260:]         # older ones no longer touch a rating or an average
+    for t in change.columns[((change < .6) | (change > 1.7)).any()]:
+        for day, n in splits(t).items():
+            near = change[t][(abs(change.index - day) <= pd.Timedelta(days=4)).tolist()]
+            hit = near[(near * n - 1).abs() < .12]
+            if n > 0 and len(hit) == 1 and not .6 <= 1 / n <= 1.7:
+                old = px["Close"].index < hit.index[0]
+                for f in ("Open", "High", "Low", "Close"):
+                    px[f].loc[old, t] /= n
+                px["Volume"][t] = px["Volume"][t].astype(float).where(~old, px["Volume"][t] * n)
+                print(f"{t}: adjusted the prices before its {n:g}-for-1 split of {day:%d %B %Y}")
+    return px
+
+
 def fill_gaps(px, exact, get=download, previous=previous_close, today=None):
     """Now and then Yahoo has no daily bar for a whole session, and every move would then be measured from the day before it.
     Such a day is put together from its hourly bars, whose last price is within about 0.03% of the official close. They miss

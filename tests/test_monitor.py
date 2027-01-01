@@ -385,7 +385,7 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     assert page["market"]["indexes"][0]["days"] == market.distribution_days(px["Close"]["^NDX"][done], px["Volume"]["^IXIC"][done]) != []
     assert len(page["main"]) == 11 and set(page["main"]) <= set(page["sectors"])
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
-    assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
+    assert len(sides) == 10 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
     listed = {r["t"] for rows in page["setups"].values() for r in rows}
     assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum", "plan", "almost"]
     assert set(page["notes"]) == listed | set(page["leaders"]["stocks"]["leading"]) | set(page["leaders"]["stocks"]["lagging"])
@@ -620,3 +620,13 @@ def test_failed_download(monkeypatch, tmp_path, args, fails):
     else:
         build.main()
     assert not (tmp_path / "out").exists()      # nothing is published either way
+
+
+def test_a_split_yahoo_forgot_is_adjusted_but_a_crash_is_not():
+    days = pd.bdate_range("2026-11-02", periods=20)
+    made = lambda v: pd.DataFrame({"SPLIT": [80.0] * 11 + [v] * 9, "CRASH": [80.0] * 11 + [20.0] * 9, "FINE": 50.0}, index=days)
+    px = {k: made(20.0) for k in ("Open", "High", "Low", "Close")} | {"Volume": made(20.0)}
+    asked = []
+    out = data.fix_splits(px, lambda t: asked.append(t) or ({days[10]: 4.0} if t == "SPLIT" else {}))
+    assert sorted(asked) == ["CRASH", "SPLIT"]
+    assert (out["Close"]["SPLIT"] == 20).all() and out["Volume"]["SPLIT"].iloc[0] == 320 and out["Close"]["CRASH"].iloc[0] == 80
