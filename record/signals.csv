@@ -10,3 +10,48 @@ date,list,ticker,status,buy,close,adr,scored
 2026-12-24,swing,EAT,At buy point,221.7200,219.7200,4.5503,yes
 2026-12-24,swing,MRNA,At buy point,257.6100,250.8600,7.2737,yes
 2026-12-24,gap,FLO,New,,5.2000,6.8638,no
+2026-12-28,swing,FTRE,Breaking out,23.2100,23.2600,4.9600,yes
+2026-12-28,swing,ACHC,At buy point,37.0600,36.5800,4.5852,yes
+2026-12-28,swing,BAH,At buy point,109.4900,107.9200,3.4679,yes
+2026-12-28,swing,GEN,At buy point,32.9900,32.5600,3.1687,yes
+2026-12-28,swing,TENB,At buy point,58.7200,57.9600,5.7954,yes
+2026-12-28,swing,BTSG,Setting up,70.4000,69.1000,3.6968,yes
+2026-12-28,swing,UPBD,Setting up,31.9700,31.1200,5.2778,yes
+2026-12-28,swing,ROIV,Breaking out,43.8400,43.8500,3.1787,yes
+2026-12-28,swing,AVPT,Setting up,19.6000,18.9700,3.4849,yes
+2026-12-28,swing,ENOV,At buy point,29.4200,28.8800,4.4519,yes
+2026-12-28,breakout,YOU,New,57.4950,58.1200,6.2568,yes
+2026-12-29,swing,FTRE,Breaking out,23.4300,23.4600,4.8697,yes
+2026-12-29,swing,ACHC,At buy point,37.2300,36.9100,4.4377,yes
+2026-12-29,swing,BAH,At buy point,109.4900,108.6400,3.4104,yes
+2026-12-29,swing,AVPT,At buy point,19.6000,19.4200,3.4518,yes
+2026-12-29,swing,GEN,Breaking out,32.9900,33.3300,3.0453,yes
+2026-12-29,swing,DOCU,At buy point,82.0000,80.9500,3.9312,yes
+2026-12-29,swing,AZTA,Setting up,51.9800,50.4000,4.0705,yes
+2026-12-29,swing,CHEF,At buy point,120.4600,118.6600,3.2101,yes
+2026-12-29,swing,UPBD,Setting up,31.9700,30.9300,5.2037,yes
+2026-12-29,swing,BTSG,Setting up,70.4000,69.1400,3.5855,yes
+2026-12-29,breakout,YOU,New,58.1400,59.7600,6.2083,yes
+2026-12-30,swing,DOCU,Breaking out,82.0000,82.4900,3.9134,yes
+2026-12-30,swing,ACHC,Setting up,37.2300,36.1700,4.3405,yes
+2026-12-30,swing,CHEF,Setting up,120.4600,118.0900,3.1361,yes
+2026-12-30,swing,BTSG,Setting up,70.4000,68.8000,3.5647,yes
+2026-12-30,swing,AZTA,Setting up,51.9800,49.8500,3.8778,yes
+2026-12-30,swing,BAH,Breaking out,109.4900,111.2300,3.4898,yes
+2026-12-30,swing,VCEL,Setting up,64.5000,62.5100,3.2374,yes
+2026-12-30,swing,BOX,At buy point,47.2800,46.5400,3.3796,yes
+2026-12-30,swing,UPBD,Setting up,31.9700,30.3600,5.1708,yes
+2026-12-30,swing,LFST,Setting up,15.3600,14.7500,4.4085,yes
+2026-12-30,breakout,AVPT,New,19.6000,22.0400,3.8847,yes
+2026-12-31,swing,DOCU,At buy point,83.0780,82.6300,3.7877,yes
+2026-12-31,swing,BOX,At buy point,46.8700,46.5900,3.0491,yes
+2026-12-31,swing,BAH,Setting up,111.9500,109.9200,3.5338,yes
+2026-12-31,swing,ALKS,Setting up,67.7000,65.0300,3.9265,yes
+2026-12-31,swing,VCEL,Setting up,64.5000,62.0500,3.2006,yes
+2026-12-31,swing,UPBD,Setting up,31.9700,30.0500,5.0234,yes
+2026-12-31,swing,TGTX,Setting up,66.6700,65.0100,3.5302,yes
+2026-12-31,swing,BJRI,Setting up,69.1600,66.5600,3.9310,yes
+2026-12-31,swing,PLUS,Setting up,109.9100,106.8800,3.5925,yes
+2026-12-31,swing,HPQ,Setting up,33.3500,31.8300,3.8500,yes
+2026-12-31,breakout,WEN,New,9.9400,10.2000,3.2145,yes
+2026-12-31,gap,FCX,New,,56.3000,3.0142,no

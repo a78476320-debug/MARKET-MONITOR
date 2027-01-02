@@ -28,6 +28,7 @@ from monitor import calc, data, settings as s, stocks
 
 START = pd.Timestamp("2026-12-24")
 FOLDER = data.ROOT / "record"
+WIDER = pd.Timestamp("2027-01-04")                      # first session with the stocks outside the indexes on the site, added on 1 January
 LISTS = {"gap": "Episodic pivot", "breakout": "Breakout", "swing": "Top 10"}
 SCORED = ("breakout", "swing")                          # a stock on both counts as a breakout
 
@@ -41,10 +42,12 @@ RISK, LARGEST = 20, 400                                 # dollars: 1% and 20% of
 def listed(px, info, day):
     """What the site shows at the close of this day."""
     now = {k: v.loc[:day] for k, v in px.items()}
+    if day < WIDER:
+        info = {t: i for t, i in info.items() if i["lists"]}
     df = stocks.measure({k: v[[t for t in info if t in v]] for k, v in now.items()}, now["Close"][s.BENCHMARK], info)
     swing, _ = stocks.swing_list(df)
     rows = [("swing", t, r.status, r.buy) for t, r in swing.iterrows()]
-    for key, found in stocks.setup_lists(df).items():
+    for key, found in stocks.setup_lists(df[stocks.in_budget(df)]).items():
         if key in LISTS:       # one line for a new setup; the first day also takes those already on the page
             rows += [(key, r["t"], "New", r.get("level")) for r in found if r["ago"] == 0 or day == START]
     return [{"date": f"{day:%Y-%m-%d}", "list": k, "ticker": t, "status": st, "buy": b, "close": df["last"][t], "adr": df.adr[t], "scored": "yes" if k in SCORED else "no"} for k, t, st, b in rows]

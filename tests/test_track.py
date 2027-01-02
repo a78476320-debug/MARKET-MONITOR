@@ -113,6 +113,18 @@ def test_one_trade_at_a_time():
     t, m = track.play(pd.DataFrame([{**one, "result": "never filled"}]), px); assert t.empty and m == {"never filled": 1}
     assert track.play(pd.DataFrame(), px)[0].empty
 
+# ---------- what the site listed ----------
+
+def test_only_what_the_site_showed_is_listed(monkeypatch):
+    asked = []
+    def measure(px, bench, info):
+        asked.append(sorted(info)); return pd.DataFrame({"last": [50.0, 500.0], "adr": 4.0, "setups": [{"breakout": {"ago": 0, "level": 49}}] * 2, "rs": 90}, index=["IN", "DEAR"])
+    monkeypatch.setattr(track.stocks, "measure", measure); monkeypatch.setattr(track.stocks, "swing_list", lambda df: (df.iloc[:0], 0))
+    info = {"IN": {"lists": ["sp500"]}, "DEAR": {"lists": ["ndx"]}, "EXTRA": {"lists": []}}
+    days = pd.to_datetime(["2026-12-31", "2027-01-04"]); px = {"Close": pd.DataFrame({t: 50.0 for t in [*info, "SPY"]}, index=days)}
+    assert [[r["ticker"] for r in track.listed(px, info, d)] for d in days] == [["IN"], ["IN"]]        # too dear for the page
+    assert asked == [["DEAR", "IN"], ["DEAR", "EXTRA", "IN"]]                          # the wider universe came on 1 January
+
 # ---------- which orders are live ----------
 
 def live(rows, listings, **k):
