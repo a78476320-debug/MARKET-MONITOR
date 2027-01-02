@@ -24,8 +24,12 @@
     <button aria-expanded="false" aria-controls="pages" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><line x1="2" x2="20" y1="5.5" y2="5.5"/><line x1="2" x2="20" y1="11" y2="11"/><line x1="2" x2="20" y1="16.5" y2="16.5"/></svg></button>
     <div id="pages">
       <a href="#environment" aria-labelledby="p1" aria-describedby="in1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.2 14.6C1.9 8.6 6.6 3 17 3c.4 9.4-4.6 15.4-11.8 11.6Z"/><path d="M2.8 17.5C5.3 12.7 8.3 9.8 12.3 7.8"/></svg><b id="p1">Market environment</b><span class="in" id="in1"><span><i>Bullish or bearish</i><i>Nasdaq 100 and S&amp;P 500 charts</i><i>Sectors against the SPY</i></span></span></a>
-      <a href="#setups" aria-labelledby="p2" aria-describedby="in2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b><span class="in" id="in2"><span><i>Top 10 swing stocks</i><i>Every Qullamaggie setup</i><i>Breakouts, pivots, momentum</i></span></span></a>
-      <a href="#leading" aria-labelledby="p3" aria-describedby="in3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 16.5v-13M2.5 7 6 3.5 9.5 7M14 3.5v13M10.5 13l3.5 3.5 3.5-3.5"/></svg><b id="p3">Leading &amp; lagging</b><span class="in" id="in3"><span><i>Strongest and weakest sectors</i><i>Strongest and weakest stocks</i><i>All measured against the SPY</i></span></span></a>
+      <div id="m-setups" role="group" aria-labelledby="p2">
+        <a href="#setups"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 2.5v15h15"/><path d="m5.8 13 3.4-4 2.8 2.3 5-6.3"/></svg><b id="p2">Setups</b></a>
+        <div class="in"><div><a href="#my-plan"><b>My plan</b></a><a href="#episodic-pivots"><b>Qullamaggie</b></a><a href="#momentum-leaders"><b>Momentum &amp; market leaders</b></a></div></div>
+      </div>
+      <a href="#themes" aria-labelledby="p4" aria-describedby="in4"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6.5" cy="7" r="3.6"/><circle cx="14.6" cy="5.6" r="2"/><circle cx="13" cy="14" r="3"/></svg><b id="p4">Themes</b><span class="in" id="in4"><span><i>Groups that move together</i><i>Heating up or cooling down</i><i>Strongest and weakest stocks</i></span></span></a>
+      <a href="#trainer" aria-labelledby="p5" aria-describedby="in5"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6.5A7.5 7.5 0 1 1 2.5 11"/><path d="M4 2.5v4h4M8.5 7.5v5l4-2.5z"/></svg><b id="p5">Replay Trainer</b><span class="in" id="in5"><span><i>Quiz: buy it or skip it</i><i>Home runs, step by step</i><i>Entries on 5-minute charts</i></span></span></a>
     </div>
   </nav>
 </header>
@@ -51,20 +55,50 @@
   </section>
 
   <section id="v-setups" hidden>
-    <header class="head"><div><h1>Setups</h1><p id="s-say">Loading prices</p></div></header>
-    <div class="finder">
-      <div id="s-kinds" role="group" aria-label="Setups"></div>
-      <div id="s-list">
-        <div class="cap"><div><h2 id="s-title"></h2><p id="s-note"></p></div><button id="s-copy" class="quiet">Copy tickers</button></div>
-        <div id="s-table"></div>
-        <details id="s-how"><summary>How this list is made</summary><div class="prose" id="s-rules"></div></details>
-      </div>
-    </div>
+    <header class="head"><div><h1 id="s-title"></h1><p id="s-note">Loading prices</p></div><nav class="seg" id="s-kind" aria-label="Lists"></nav></header>
+    <div class="cap"><p id="s-say"></p>
+      <div id="s-tools" hidden><label id="s-sort"><span aria-hidden="true"></span><select aria-label="Sort by"></select></label><button id="s-copy" class="quiet">Copy tickers</button></div></div>
+    <ul id="s-list"></ul>
+    <button id="s-more" class="more" hidden></button>
+    <details><summary>How this list is made</summary><div class="prose">
+      <div id="s-rules"></div>
+      <h3>The write-ups</h3>
+      <div id="s-writeups"></div>
+    </div></details>
   </section>
 
-  <section id="v-leading" hidden>
-    <header class="head"><div><h1>Leading &amp; lagging</h1><p id="l-say">Loading prices</p></div><div class="seg" id="l-kind" role="group" aria-label="Show"></div></header>
+
+  <section id="v-themes" hidden>
+    <header class="head"><div><h1>Themes</h1><p id="h-say">Loading prices</p></div><div class="seg" id="h-kind" role="group" aria-label="Show"></div></header>
+    <ul id="h-list"></ul>
+    <details><summary>How this list is made</summary><div class="prose" id="h-rules"></div></details>
+    <div class="lower"><h2>Single stocks</h2><p id="l-say"></p></div>
     <div class="sides" id="l-sides"></div>
+  </section>
+
+  <section id="v-trainer" hidden>
+    <header class="head"><div><h1>Replay Trainer</h1><p id="t-what"></p></div><nav class="seg" id="t-nav" aria-label="Kinds of practice"><a href="#trainer">Quiz</a><a href="#home-runs">Home runs</a><a href="#entry-practice">Entry practice</a></nav></header>
+    <div id="m-quiz" class="mode">
+      <p class="mute" id="t-count"></p>
+    <div class="train">
+      <div id="t-chart"><p class="empty">Loading charts</p></div>
+      <div id="t-side"><div id="t-ask" aria-live="polite"></div><div><dl id="t-score" class="score"></dl><p id="t-verdict"></p><button id="t-reset" class="quiet" hidden>Start over</button></div></div>
+    </div>
+    <details><summary>How the results are worked out</summary><div class="prose"><p>Each chart is one that your plan, or your plan but for one rule, would have put on your list. If you buy, the order waits for a break of the range top. The trade then follows your exits: a third sold on day 4 if it is in profit, and the rest at the first close below the 10-day EMA.</p><p>Daily prices can’t show what happened within a day. So the stop is 1 ADR below the buy price instead of the low of the morning, and a day that touched both counts as a loss. That makes the results a little harsher than real trading. Costs of 0.2% a trade are included.</p><p>R is what the trade risked. Only companies that are listed today are in here, so stocks that went bankrupt are missing.</p></div></details>
+    </div>
+    <div id="m-home" class="mode" hidden>
+      <div class="train"><div id="r-chart"><p class="empty">Loading home runs</p></div><div id="r-panel"></div></div>
+      <div class="lower"><h2>Every home run before it broke out</h2><p id="r-count"></p><div class="seg" id="r-kind" role="group" aria-label="Show"></div></div>
+      <ul id="r-wall"></ul>
+      <div class="lower"><h2>What set them apart</h2><p>Before the buy, almost nothing. The home runs looked like every other trade on your list, and only pulled away in the first 4 days. So the chart gets you into the right kind of stock, and your stop and your patience do the rest.</p></div>
+      <div class="table"><table id="r-compare"></table></div>
+      <details><summary>How these were chosen</summary><div class="prose"><p>They are all the trades of the past 10 years that made at least 3 times what they risked, by the exits of your plan, from stocks that passed every rule or missed one. The table shows the middle trade of each group.</p><p>A lookalike is the losing trade whose run, rest, range, volume and shape were the closest to those of the home run.</p><p>VCPs and wedges are found by fixed rules, so they will sometimes differ from what you would draw. In this test they were no sign of a better trade: those with a VCP lost 0.23R on average, against 0.09R for other rests of 10 days or more. With a wedge it was 0.14R, against 0.13R without, which is no difference.</p><p>Daily prices can’t show what happened within a day, so the stop is 1 ADR below the buy price. Companies that no longer trade are missing.</p></div></details>
+    </div>
+    <div id="m-entry" class="mode" hidden>
+      <div class="train"><div class="plot5"><div class="bar5"><div class="seg" id="n-frame" role="group" aria-label="Bars"></div><p id="n-read"></p></div><div id="n-chart"><p class="empty">Loading mornings</p></div></div>
+        <div id="n-side"><div id="n-panel"></div><div><dl id="n-score" class="score"></dl><div id="n-help"></div></div></div></div>
+      <details><summary>How this works</summary><div class="prose"><p>Every morning is real, from the past 3 months, on a day when a stock from your list broke its range top. That was not known at 10:30, so these mornings look better than an ordinary one will. Early closes are left out, because your plan doesn’t buy on them.</p><p>A number counts as right within 2 cents. The account size you type into the order calculator on My plan is used for the share count.</p><p>After the first day the trade follows your exits on daily prices. With so few mornings, mostly from one kind of market, the results say nothing about what the plan earns.</p></div></details>
+    </div>
   </section>
 
   <footer id="foot"></footer>
@@ -73,14 +107,24 @@
 <dialog id="card" aria-labelledby="c-name" tabindex="-1">
   <header><div><h2 id="c-name"></h2><p id="c-sub"></p></div>
   <div class="tools"><button class="round" id="c-prev" aria-label="Previous"></button><button class="round" id="c-next" aria-label="Next"></button><button class="round" id="c-close" aria-label="Close"></button></div></header>
-  <dl id="c-facts"></dl>
-  <div class="cap"><div class="seg" id="c-frame" role="group" aria-label="Candles"></div><div class="seg" id="c-range" role="group" aria-label="Chart range"></div></div>
-  <div class="lwc" id="c-chart"></div>
+  <div id="c-both">
+    <div id="c-left">
+      <dl id="c-facts"></dl>
+      <div class="cap"><div class="seg" id="c-frame" role="group" aria-label="Candles"></div><div class="seg" id="c-range" role="group" aria-label="Chart range"></div></div>
+      <div class="lwc" id="c-chart"></div>
+    </div>
+    <div id="c-right"><div class="say" id="c-say"></div><div id="c-plan" hidden></div><ul class="parts" id="c-parts"></ul></div>
+  </div>
 </dialog>
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script>const NOW = "@@NOW@@"</script>
 <script src="front.js?v=@@V@@"></script>
+<script src="order.js?v=@@V@@"></script>
+<script src="replay.js?v=@@V@@"></script>
+<script src="trainer.js?v=@@V@@"></script>
+<script src="homeruns.js?v=@@V@@"></script>
+<script src="entry.js?v=@@V@@"></script>
 <script src="app.js?v=@@V@@"></script>
 <script src="vendor/lightweight-charts.js?v=5.4.0" async id="lw"></script>
 </body>

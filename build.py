@@ -7,7 +7,7 @@ import argparse, datetime as dt, json, os, pathlib, shutil, sys
 import numpy as np
 import pandas as pd
 
-from monitor import calc, data, market, settings as s, stocks
+from monitor import calc, data, market, patterns, plan, settings as s, stocks, themes, writeup
 
 SITE = data.ROOT / "site"
 MINI_DAYS = 40
@@ -66,14 +66,29 @@ def write(path, obj):
 
 # ---------- the page's data ----------
 
-def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings=lambda tickers: {}):
+def shapes(px, df, tickers):
+    """The VCP or wedge that each stock is resting in, for those that have one."""
+    out = {}
+    for t in tickers:
+        high, low, volume = (px[k][t].to_numpy(float) for k in ("High", "Low", "Volume"))
+        if len(high) < 64 or np.isnan(high[-64:]).any() or not df.adr[t] > 0:
+            continue
+        start = plan.base(high, low, px["Close"].index, df.adr[t])[1]
+        found = patterns.find(high, low, volume, len(high) - 1 - start, df.adr[t])
+        if found:
+            out[t] = found
+    return out
+
+
+def assemble(px, info, etfs, *, live, volume_final, share, closes=None, reports=lambda tickers: {}, does={}, today=None, groups_of=None):
     close = px["Close"]
     bench = close[s.BENCHMARK]
     group_of = lambda tickers: {k: v[[t for t in tickers if t in close.columns]] for k, v in px.items()}
     members = group_of(info)
     df = stocks.measure(members, bench, info, share, live).sort_values("dollars", ascending=False)   # the search offers the most traded first
-    swing, passed = stocks.swing_list(df)
-    setups = stocks.setup_lists(df)
+    shown = df[stocks.in_budget(df)]        # ratings, industry ranks and breadth use every stock, the page only has these
+    groups = stocks.industries(df)
+    setups = {"leader": stocks.market_leaders(shown, groups), "near": stocks.near_breakout(shown), **stocks.setup_lists(shown), **plan.scan(members, shown)}
 
     funds = group_of(etfs)["Close"]
     fund_avgs = calc.averages(funds)
@@ -82,13 +97,11 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
     sectors = {t: {"t": t, "name": etfs[t]["name"], "last": funds[t].iloc[-1], "day": (funds[t].iloc[-1] / funds[t].iloc[-2] - 1) * 100, "m3": ahead[t],
                    **{k: (funds[t].iloc[-1] / a[t].iloc[-1] - 1) * 100 for k, a in fund_avgs.items()}} for t in funds}
 
-    liquid = df[df.traded & (df["last"] >= s.MIN_PRICE) & (df.dollars >= s.MIN_DOLLAR_VOLUME)]
-    leaders = {"sectors": stocks.leaders(ahead), "stocks": stocks.leaders(liquid.m3)}
+    leaders = {"stocks": stocks.leaders(shown.m3[stocks.liquid(shown)])}
     extremes = [*leaders["stocks"]["leading"], *leaders["stocks"]["lagging"]]
-    listed = list(dict.fromkeys([*swing.index, *(r["t"] for rows in setups.values() for r in rows)]))
-    shortlist = list(dict.fromkeys([*swing.index, *extremes]))   # earnings dates are asked for one stock at a time, so only for these
-    drawn = dict.fromkeys([*leaders["sectors"]["leading"], *leaders["sectors"]["lagging"]])
-    paths = fund_paths[list(drawn)].join(calc.against(close[extremes], bench))
+    listed = list(dict.fromkeys(r["t"] for rows in setups.values() for r in rows))
+    shortlist = list(dict.fromkeys([*listed, *extremes]))   # these get a write-up. Earnings are asked for one stock at a time, so not for all
+    paths = calc.against(close[extremes], bench)
 
     # Distribution days need final volume, so an unfinished day is left out.
     def selling(t):
@@ -96,22 +109,31 @@ def assemble(px, info, etfs, *, live, volume_final, share, closes=None, earnings
         v = v.reindex(c.index)
         return {"days": market.distribution_days(c, v), "window": s.DIST_WINDOW, "rally": market.follow_through(c, low.reindex(c.index), v)}
 
-    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *listed, *shortlist, *df.index]))
+    indexes, breadth = [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], market.breadth(df[[bool(info[t]["lists"]) for t in df.index]])       # index members only, so that the market call means what it always has
+    signs = market.signs(indexes, breadth)
+    said = reports(shortlist)
+    today = today or pd.Timestamp.now(tz="America/New_York").date()
+    notes = {t: writeup.note(df.loc[t], does=does.get(t) or info[t]["group"], report=said.get(t), groups=groups, bullish=sum(signs) >= 2, today=today,
+                             close=close[t], volume=px["Volume"][t]) for t in shortlist}
+    first = lambda rows: sorted(rows, key=lambda r: writeup.ORDER.index(notes[r["t"]]["verdict"]))      # those to trade now lead each list
+
+    charted = list(dict.fromkeys([*s.INDEXES, s.BENCHMARK, *funds, *listed, *shortlist, *shown.index]))
     utc = lambda t: f"{t:%Y-%m-%dT%H:%M:%SZ}"
     page = {
         "meta": {"through": close.index[-1], "built": utc(dt.datetime.now(dt.timezone.utc)), "live": live,
                  "closes": utc(closes.tz_convert("UTC")) if live else None,      # after this the page no longer says the market is open
-                 "stocks": len(df), "wanted": len(info), "passed": passed, "averages": [list(a) for a in s.AVERAGES],
-                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MIN_MOMENTUM", "MAX_FROM_HIGH", "MAX_TO_BUY",
-                                                     "EXTENDED_ADR", "BREAKOUT_VOLUME", "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT",
-                                                     "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP")}},
-        "market": {"indexes": [{**market.index_row(t, close[t]), **selling(t)} for t in s.INDEXES], "breadth": market.breadth(df)},
+                 "stocks": len(df), "shown": len(shown), "wanted": len(info), "averages": [list(a) for a in s.AVERAGES],
+                 "rules": {k: getattr(s, k) for k in ("MIN_PRICE", "MAX_PRICE", "MIN_DOLLAR_VOLUME", "MIN_ADR", "MIN_RS", "MAX_TO_BUY", "BREAKOUT_VOLUME",
+                                                     "BREAKOUT_DAYS", "BREAKOUT_MIN_RS", "LONG_BASE", "GAP_PCT", "GAP_VOLUME", "GAP_DAYS", "MOMENTUM_TOP",
+                                                     "LEADER_RS", "LEADER_GROUP", "LEADER_FROM_HIGH", "NEAR_CLIMB", "NEAR_TO_BUY", "BASE_MIN_BARS",
+                                                     "REPORT_DAYS", "THEME_TURN", "BULLISH_ABOVE", "BULLISH_BREADTH")}},
+        "market": {"indexes": indexes, "breadth": breadth, "signs": signs},
         "main": [t for t in funds if t.startswith("XL")],       # the 11 sectors of the S&P 500
-        "swing": [{"t": t, "status": r.status} for t, r in swing.iterrows()], "setups": setups,
-        "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
-        "minis": {t: mini(px, t) for t in listed},
-        "earnings": earnings(shortlist),
-        "stocks": {"cols": STOCK_COLUMNS, "rows": df.assign(t=df.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
+        "setups": {k: first(rows) for k, rows in setups.items()}, "notes": notes,
+        "themes": themes.rank(df, close[df.index], bench, groups_of or {}), "leaders": leaders, "sectors": sectors, "paths": {t: paths[t] for t in paths},
+        "minis": {t: mini(px, t) for t in listed}, "shapes": shapes(px, df, listed),
+        "earnings": {t: r["next"] for t, r in said.items() if r["next"]},
+        "stocks": {"cols": STOCK_COLUMNS, "rows": shown.assign(t=shown.index)[STOCK_COLUMNS].astype(object).to_numpy().tolist()},
         "charts": {"list": charted, "per_file": PER_FILE, "dates": list(close.index)},
     }
     return page, charted
@@ -144,13 +166,13 @@ def main():
         info, etfs = data.members(), data.sectors()
         needed = list(dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values(), s.BENCHMARK]))
         tickers = list(dict.fromkeys([*needed, *etfs, *info]))
-        px = data.clean(data.fill_gaps(data.download(tickers), needed), tickers, needed)
+        px = data.clean(data.fix_splits(data.fill_gaps(data.download(tickers), needed)), tickers, needed)
         today = px["Close"].index[-1].date() == now.date()
         live = bool(today and now < closes)
         page, charted = assemble(px, info, etfs, live=live, closes=closes,
                                  volume_final=not today or now >= closes + pd.Timedelta(hours=1),
                                  share=calc.volume_share((now - opens) / (closes - opens)) if live else 1.0,
-                                 earnings=data.earnings)
+                                 reports=data.reports, does=data.companies(), groups_of=themes.load())
     except Exception as e:
         if not intraday:
             raise

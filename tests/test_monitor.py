@@ -2,7 +2,7 @@ import datetime as dt, json, pathlib, re, sys
 import numpy as np, pandas as pd, pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import build
-from monitor import calc, data, market, settings as s, stocks
+from monitor import calc, data, market, settings as s, stocks, writeup
 
 DAYS = pd.bdate_range("2025-01-02", periods=300)
 
@@ -107,6 +107,13 @@ def test_breadth_ignores_stocks_too_new_to_judge():
     assert market.breadth(pd.DataFrame({"50 SMA": [3.0, -1.0, 2.0, np.nan]})) == pytest.approx(200 / 3)
 
 
+def test_two_of_three_signs_make_a_bullish_market():
+    three, two = {"above": 3}, {"above": 2}
+    assert market.signs([three, two], 60.0) == [True, False, True]
+    assert market.signs([two, three], 50.4) == [False, True, False]       # shown as 50%, which is not more than half
+    assert market.signs([two, two], 50.5) == [False, False, True]
+
+
 # ---------- buy points ----------
 
 def test_base_high_is_the_buy_point():
@@ -162,15 +169,15 @@ def breakout(days, after=()):
 def test_breakout_from_a_base_of_up_to_two_months():
     for days in (14, 30, 42):
         close, volume = breakout(days)
-        assert find(close, volume=volume) == {"breakout": {"ago": 0, "level": pytest.approx(101)}}
+        assert find(close, volume=volume) == {"breakout": {"ago": 0, "level": pytest.approx(101), "vol": 2}}
         assert find(close) == {}                              # no volume
         assert find(close, volume=volume, rs=60) == {}        # not a strong stock
         assert find(close, volume=volume, **{"50 SMA": -1.0}) == {}
         close, volume = breakout(days, after=[105, 103])
-        assert find(close, volume=volume) == {"breakout": {"ago": 2, "level": pytest.approx(101)}}
+        assert find(close, volume=volume) == {"breakout": {"ago": 2, "level": pytest.approx(101), "vol": 2}}
         close, volume = breakout(days, after=[105, 100])      # fell back under it
         assert "breakout" not in find(close, volume=volume)
-        close, volume = breakout(days, after=[105, 106, 107])
+        close, volume = breakout(days, after=[105, 106, 107, 108, 109])
         assert "breakout" not in find(close, volume=volume)   # too long ago
     close, volume = breakout(48)                              # a base this long is no Qullamaggie setup
     assert find(close, volume=volume) == {}
@@ -180,23 +187,21 @@ def test_episodic_pivot():
     close = np.r_[np.full(80, 50.0), 56, 57]
     start = np.r_[np.full(80, 50.0), 55, 56]
     volume = np.r_[np.ones(80), 3, 1]
-    assert find(close, start=start, volume=volume, rs=40)["gap"] == {"ago": 1, "gap": pytest.approx(10)}
+    assert find(close, start=start, volume=volume, rs=40)["gap"] == {"ago": 1, "gap": pytest.approx(10), "vol": 3}
+    late = [np.r_[a, np.full(s.GAP_DAYS - 2, a[-1])] for a in (close, start, volume)]
+    assert find(late[0], start=late[1], volume=late[2])["gap"]["ago"] == s.GAP_DAYS - 1
+    late = [np.r_[a, a[-1]] for a in late]                    # too long ago
+    assert "gap" not in find(late[0], start=late[1], volume=late[2])
     assert "gap" not in find(close, start=start, volume=np.ones(82))
     close[-1] = 54                                            # under the low of the gap day
     assert "gap" not in find(close, start=start, volume=volume)
 
 
-def test_momentum_and_inside_day():
+def test_momentum_leader():
     close = np.linspace(80, 100, 80)
     high, low = close + 1, close - 1
     assert find(close, high, low, mom=98) == {"momentum": {}}
     assert find(close, high, low, mom=98, **{"50 SMA": -1.0}) == {}
-    h, l = high.copy(), low.copy()
-    h[-1], l[-1] = h[-2] - .1, l[-2] + .1
-    assert find(close, h, l) == {"inside": {}}
-    assert find(close, h, l, rs=70) == find(close, h, l, **{"21 EMA": -1.0}) == {}
-    l[-1] = l[-2] - .1                                        # went lower than yesterday
-    assert find(close, h, l) == {}
 
 
 @pytest.mark.parametrize("cheap", [{"last": 4.0}, {"dollars": 5e6}, {"traded": False}])
@@ -205,10 +210,152 @@ def test_no_setups_in_stocks_that_barely_trade(cheap):
 
 
 def test_setups_list_the_newest_first_then_the_strongest():
-    df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "inside": {}}, {"inside": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
+    df = pd.DataFrame({"rs": [80, 95, 90], "setups": [{"gap": {"ago": 0, "gap": 9.0}}, {"gap": {"ago": 2, "gap": 12.0}, "momentum": {}}, {"momentum": {}, "gap": {"ago": 0, "gap": 8.0}}]}, ["A", "B", "C"])
     lists = stocks.setup_lists(df)
     assert [r["t"] for r in lists["gap"]] == ["C", "A", "B"] and lists["gap"][1] == {"t": "A", "ago": 0, "gap": 9.0}
-    assert lists["inside"] == [{"t": "B"}, {"t": "C"}] and lists["breakout"] == []
+    assert lists["momentum"] == [{"t": "B"}, {"t": "C"}] and lists["breakout"] == []
+
+
+# ---------- market leaders, and stocks near a breakout ----------
+
+GOOD_STOCK = dict(LEADER, name="A", group="Tools", traded=True, day=1.0, volx=1.0, adr10=4.0, bars=300, rs=92.0, rs_was=90.0, g1=10.0, g3=40.0, g6=60.0, from_high=-5.0,
+                  rising50=True, stacked=True, extended=3.0, m3=30.0, m1=5.0, line_high=False, setups={}, buy=102.0, buy_days=7, buy_kind="range", broke=False,
+                  climb=50.0, rested=12, to_buy=2.0)
+
+
+def many(**stocks_):
+    """A table of good stocks that differ only in what is given here."""
+    return pd.DataFrame([{**GOOD_STOCK, **changes} for changes in stocks_.values()], index=list(stocks_))
+
+
+def test_market_leaders_are_the_strongest_stocks_of_the_strongest_industries():
+    crowd = {f"{g}{i}": dict(group=g, rs=rs) for g, rs in {"Banks": 20, "Tools": 91, "Food": 40, "Steel": 60, "Toys": 30}.items() for i in range(3)}
+    df = many(**crowd, TWO=dict(group="Pair", rs=99), BEST=dict(rs=97), WEAK=dict(rs=s.LEADER_RS - 1), FAR=dict(from_high=-s.LEADER_FROM_HIGH - 1), DOWN=dict(rising50=False), SLOW=dict(adr=2.0))
+    groups = stocks.industries(df)
+    assert list(groups["rank"].sort_values().index) == ["Tools", "Steel", "Food", "Toys", "Banks"] and "Pair" not in groups.index      # two stocks don't make an industry
+    assert [r["t"] for r in stocks.market_leaders(df, groups)] == ["BEST", "Tools0", "Tools1", "Tools2"]
+
+
+def test_near_breakout_wants_a_run_a_rest_and_a_buy_point_in_reach():
+    df = many(OK=dict(to_buy=3.0), CLOSEST=dict(to_buy=0.4), SLOW=dict(climb=20.0), TIRED=dict(rested=50), FRESH=dict(rested=2), FAR=dict(to_buy=4.5), OUT=dict(to_buy=-1.0), NONE=dict(to_buy=np.nan), WEAK=dict(rs=60.0))
+    assert [r["t"] for r in stocks.near_breakout(df)] == ["CLOSEST", "OK"]
+
+
+def test_run_up_measures_from_the_low_before_the_high():
+    high = np.r_[np.linspace(50, 40, 30), np.linspace(41, 80, 30), np.linspace(79, 70, 8)]
+    gained, ago = stocks.run_up(high, high - 1)
+    assert gained == pytest.approx((80 / 39 - 1) * 100) and ago == 8
+
+
+# ---------- the write-ups ----------
+
+TODAY = DAYS[-1].date()
+REPORT = {"next": TODAY + dt.timedelta(days=60), "sure": True, "expect": .9, "dollars": True, "sales": 12.0,
+          "past": [(TODAY - dt.timedelta(days=30 + 91 * i), False, 1.2 - i / 10, 1.0) for i in range(6)]}
+PRICES = pd.Series(np.linspace(60, 100, 300), DAYS)
+
+
+def write(report=REPORT, bullish=True, **changes):
+    groups = pd.DataFrame({"rank": [2], "share": [.9]}, index=["Tools"])
+    return writeup.note(pd.Series({**GOOD_STOCK, **changes}, dtype=object), does="Makes tools", report=report, groups=groups, bullish=bullish, today=TODAY, close=PRICES, volume=PRICES * 0 + 1e6)
+
+
+def test_write_up_of_a_good_stock():
+    n = write()
+    assert (n["verdict"], n["now"], n["does"]) == ("Good to trade", "At buy point", "Makes tools")
+    assert n["say"] == "A leader resting after a 50% run, right under its buy point and likely to break out within a week."
+    assert n["trend"][:3] == [True, "Strong uptrend", "Up 10% in a month and 60% in 6 months. 5% below its 52-week high."]
+    assert n["strength"][:3] == [True, "RS rating 92", "30 points ahead of SPY over 3 months. Its industry ranks 2nd of 1."] and "Its industry, Tools, ranks" in n["strength"][3]
+    assert n["earnings"][:2] == [True, "Earnings up 50%"] and n["earnings"][2].startswith("20% above estimates. Sales up 12%. Next report ")
+    assert "$1.20 a share, from $0.80 a year ago" in n["earnings"][3] and "beaten estimates" not in n["earnings"][3]       # only twice in a row
+    assert "The stock barely moved on the report of " in n["earnings"][3]
+    assert n["breakout"][:3] == [True, "Breakout likely within a week", "$102.00 is the top of a 7-day range, 2% above the price."]
+    assert n["breakout"][3].endswith("Half of the strong stocks this close broke out within a week.")
+
+
+@pytest.mark.parametrize("changes,verdict,why", [
+    (dict(adr10=.3), "Skip", "takeover"),
+    ({"50 SMA": -9.0}, "Skip", "9% below its 50 SMA"),
+    (dict(rs=40.0, from_high=-50.0), "Skip", "a weak stock, still 50% below"),
+    (dict(adr=2.0), "Skip", "moves only 2% a day"),
+    (dict(extended=8.0), "Wait", "run far without a rest"),
+    ({"21 EMA": -3.0}, "Wait", "slipped below its 21 EMA"),
+    (dict(rising50=False), "Wait", "sideways"),
+    (dict(stacked=False), "Wait", "only starting to turn"),
+    (dict(m3=-3.0), "Wait", "behind SPY"),
+    (dict(rs=75.0), "Wait", "RS rating is 75"),
+    (dict(from_high=-30.0), "Wait", "30% below its 52-week high"),
+    (dict(to_buy=np.nan, buy=np.nan), "Wait", "no resting place"),
+    (dict(to_buy=12.0), "Wait", "far below its buy point"),
+    (dict(broke=True, to_buy=-5.0), "Wait", "run too far"),
+    (dict(broke=True, to_buy=-1.0, volx=2.0), "Good to trade", "breaking out after a 50% run."),
+    (dict(broke=True, to_buy=-1.0, volx=1.0), "Wait", "on light volume"),
+    (dict(climb=10.0), "Good to trade", "A leader in an uptrend, right under"),
+])
+def test_verdicts(changes, verdict, why):
+    n = write(**changes)
+    assert n["verdict"] == verdict and why.lower() in n["say"].lower()
+    assert n["now"] == "" or verdict == "Good to trade"         # nothing points at a buy point that isn't one to buy
+
+
+def test_a_bearish_market_or_a_near_report_means_wait():
+    n = write(bullish=False)
+    assert n["verdict"] == "Wait for the market" and "bearish" in n["say"] and "likely" not in n["say"]
+    n = write(report={**REPORT, "next": TODAY + dt.timedelta(days=s.REPORT_DAYS)})
+    assert n["verdict"] == "Wait" and "reports earnings" in n["say"] and n["earnings"][1].startswith("Reports ") and not n["earnings"][0]
+    assert write(report={**REPORT, "next": TODAY + dt.timedelta(days=s.REPORT_DAYS + 1)})["verdict"] == "Good to trade"
+
+
+def test_earnings_say_what_is_weak_or_missing():
+    past = lambda now, was: [(TODAY - dt.timedelta(days=20), True, now, None), (TODAY - dt.timedelta(days=384), True, was, None)]
+    say = lambda now, was: write(report={**REPORT, "past": past(now, was)})
+    assert say(.5, 1.0)["earnings"][:2] == [False, "Earnings down 50%"] and say(.5, 1.0)["say"].endswith("The weak spot: earnings are down 50%.")
+    assert say(-.5, -1.0)["earnings"][1] == "Losses shrinking" and say(-.5, -1.0)["say"].endswith("The weak spot: it is making a loss.")
+    assert [say(*v)["earnings"][:2] for v in ((.2, -.1), (-.1, .2), (-2, -1), (1, 1), (1.02, 1), (12, 1), (.3, .01), (1, None))] == [
+        [True, "Turned a profit"], [False, "Turned to a loss"], [False, "Losses growing"], [False, "Earnings flat"], [False, "Earnings up 2%"], [True, "Earnings up 12-fold"],
+        [True, "Earnings up from near zero"], [True, "Making a profit"]]
+    nothing = write(report=None)
+    assert nothing["earnings"][:2] == [False, "Earnings not known"] and nothing["say"].endswith("Check when it reports earnings first.")
+
+
+def test_a_gap_is_told_with_its_date():
+    n = write(setups={"gap": {"ago": 3, "gap": 12.0, "vol": 4.0}}, rs=60.0)
+    assert n["say"].startswith(f"It gapped up 12% on {writeup.date(DAYS[-4])}, on 4.0× its usual volume, and has held the gap.") and n["verdict"] == "Good to trade"
+
+
+def test_a_stock_past_its_breakout():
+    n = write(setups={"breakout": {"ago": 2, "level": 98.0, "vol": 1.8}}, to_buy=np.nan, buy=np.nan)
+    assert n["breakout"][:2] == [True, f"Broke out {writeup.date(DAYS[-3])}"] and "went through $98.00 on 1.8× its usual volume, and is 2% above it" in n["breakout"][2]
+    assert n["say"].startswith("A leader fresh out of its range after a 50% run.") and n["now"] == ""
+    n = write(setups={"breakout": {"ago": 2, "level": 98.0, "vol": 1.8}})
+    assert "run, and right under its next buy point." in n["say"] and n["now"] == "At buy point" and "The next buy point is $102.00" in n["breakout"][3]
+    n = write(setups={"breakout": {"ago": 2, "level": 98.0, "vol": 1.8}}, broke=True, to_buy=-1.0, volx=.8)        # and through the next one, quietly
+    assert n["verdict"] == "Good to trade" and n["say"] == "A leader fresh out of its range after a 50% run." and n["now"] == ""
+
+
+def test_a_stock_listed_less_than_three_months_ago():
+    late = {k: np.nan for k in ("m3", "m1", "rs_was", "g3", "g6", "50 SMA", "200 SMA")}
+    n = write(**late, bars=40, stacked=False, rising50=False, setups={"gap": {"ago": 1, "gap": 12.0, "vol": 4.0}})
+    assert n["verdict"] == "Wait" and n["say"].endswith("It has traded for less than 3 months, too short a time to judge it by.")
+    assert n["trend"][:2] == [False, "New to the market"] and n["strength"][:2] == [False, "Too new to rate"]
+    assert "nan" not in str(n) and n["trend"][3] == "Up 10% in a month. 5% below its highest price so far. It is above both of its averages."
+
+
+def test_a_strong_uptrend_needs_a_real_gain():
+    assert [write(g6=g)["trend"][1] for g in (60.0, 3.0, -11.0)] == ["Strong uptrend", "Uptrend", "Uptrend"]
+    assert write(**{"200 SMA": np.nan, "g6": np.nan, "bars": 90})["trend"][2] == "Up 10% in a month and 40% in 3 months. 5% below its highest price so far."
+
+
+def test_the_closer_to_the_buy_point_the_sooner():
+    order = list(writeup.WITHIN.values())
+    found = [writeup.timing(d) for d in (.1, .6, 1.1, 1.6, 2.0, 3.0, 6.0)]
+    assert found[-1] is None and [order.index(name) for name, _ in found[:-1]] == sorted(order.index(name) for name, _ in found[:-1])
+    assert all(50 <= chance <= 100 for _, chance in found[:-1])
+
+
+def test_every_company_has_a_line_that_fits():
+    said = data.companies()
+    assert len(said) > 1500 and all(t == t.strip() and 5 < len(d) <= 70 and d[-1] not in ". " for t, d in said.items())
 
 
 # ---------- the whole page, on made-up prices ----------
@@ -220,7 +367,7 @@ def world():
     etfs = {f"{'XL' if i < 11 else 'E'}{i}": {"name": f"Sector {i}", "fund": ""} for i in range(20)}
     all_t = [*names, *etfs, *dict.fromkeys([*s.INDEXES, *s.VOLUME_OF.values()]), s.BENCHMARK]
     drift = {t: 0.0005 + (i % 6) * .0008 if t in names else .0004 for i, t in enumerate(all_t)}
-    px = frame({t: 50 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02)
+    px = frame({t: 10 * np.exp(np.cumsum(rng.normal(drift[t], .015, 300))) for t in all_t}, spread=.02, volume=5e6)
     px["Volume"] = px["Volume"] * rng.uniform(.8, 1.2, px["Volume"].shape)
     px["Volume"]["^NDX"] = 0.0          # late, as it is on Yahoo on the day itself
     info = {t: {"name": t + " <b>&", "group": f"G{i % 8}", "lists": ["ndx", "sp500"]} for i, t in enumerate(names)}
@@ -232,15 +379,20 @@ def test_page_builds(world, live, tmp_path, monkeypatch):
     px, info, etfs = world
     closes = pd.Timestamp("2026-12-24 13:00", tz="America/New_York")
     page, charted = build.assemble(px, info, etfs, live=live, volume_final=not live, share=.5 if live else 1, closes=closes,
-                                   earnings=lambda ts: {ts[0]: "2026-01-20"})
+                                   reports=lambda ts: {ts[0]: {**REPORT, "next": dt.date(2026, 1, 20)}}, does={"S1": "Makes <b>tools</b>"}, today=dt.date(2025, 12, 24))
     assert [i["name"] for i in page["market"]["indexes"]] == ["Nasdaq 100", "S&P 500"] and 0 < page["market"]["breadth"] <= 100
     done = slice(None, -1 if live else None)      # an unfinished day can't be a distribution day yet
     assert page["market"]["indexes"][0]["days"] == market.distribution_days(px["Close"]["^NDX"][done], px["Volume"]["^IXIC"][done]) != []
     assert len(page["main"]) == 11 and set(page["main"]) <= set(page["sectors"])
     sides = [t for g in page["leaders"].values() for side in g.values() for t in side]
-    assert len(sides) == 20 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
-    listed = {r["t"] for r in page["swing"]} | {r["t"] for rows in page["setups"].values() for r in rows}
-    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["breakout", "gap", "momentum", "inside"]
+    assert len(sides) == 10 and set(sides) == set(page["paths"]) and all(len(p) == s.COMPARE_DAYS + 1 for p in page["paths"].values())
+    listed = {r["t"] for rows in page["setups"].values() for r in rows}
+    assert listed and listed == set(page["minis"]) and list(page["setups"]) == ["leader", "near", "breakout", "gap", "momentum", "plan", "almost"]
+    assert set(page["notes"]) == listed | set(page["leaders"]["stocks"]["leading"]) | set(page["leaders"]["stocks"]["lagging"])
+    assert list(page["earnings"].values()) == [dt.date(2026, 1, 20)] and len(page["market"]["signs"]) == 3
+    for rows in page["setups"].values():      # the ones to trade now come first
+        assert [writeup.ORDER.index(page["notes"][r["t"]]["verdict"]) for r in rows] == sorted(writeup.ORDER.index(page["notes"][r["t"]]["verdict"]) for r in rows)
+    assert all(n["does"] == ("Makes <b>tools</b>" if t == "S1" else info[t]["group"]) for t, n in page["notes"].items())      # a company without a line gets its industry
     monkeypatch.setattr(build, "SITE", tmp_path / "site")
     build.publish(page, charted, px)
     saved = json.loads((tmp_path / "site/data.json").read_text())
@@ -266,6 +418,40 @@ def test_swing_list_obeys_its_own_rules(world):
     assert 0 < len(picks) <= s.TOP_SWING and picks.score.is_monotonic_decreasing and picks.score.between(0, 100).all()
     assert (picks.rs >= s.MIN_RS).all() and (picks["50 SMA"] > 0).all() and (picks["200 SMA"] > 0).all()
     assert (picks.dist <= s.MAX_TO_BUY).all() and (picks.from_high >= -s.MAX_FROM_HIGH).all()
+
+
+def test_page_only_has_stocks_in_budget(world):
+    px, info, etfs = world
+    page, charted = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
+    last = px["Close"].iloc[-1]
+    budget = {t for t in info if s.MIN_PRICE <= last[t] <= s.MAX_PRICE}
+    assert 0 < len(budget) < len(info)
+    assert {r[0] for r in page["stocks"]["rows"]} == budget == set(charted) & set(info)
+    listed = [r["t"] for rows in page["setups"].values() for r in rows]
+    assert {*listed, *page["leaders"]["stocks"]["leading"], *page["leaders"]["stocks"]["lagging"]} <= budget
+    assert (page["meta"]["stocks"], page["meta"]["shown"]) == (len(info), len(budget))
+    df = stocks.measure({k: v[list(info)] for k, v in px.items()}, px["Close"][s.BENCHMARK], info)
+    assert page["market"]["breadth"] == market.breadth(df)      # the market is still judged on every stock
+
+
+def test_page_builds_with_a_stock_listed_two_months_ago(world):
+    px, info, etfs = world
+    px = {k: v.copy() for k, v in px.items()}
+    for k in ("Open", "High", "Low", "Close"):          # it gapped up on heavy volume yesterday, which puts it on a list
+        px[k].loc[DAYS[-2]:, "S1"] *= 1.2
+    px["Volume"].loc[DAYS[-2], "S1"] *= 6
+    for k in px:
+        px[k]["S1"] = px[k]["S1"].where(np.arange(len(DAYS)) >= len(DAYS) - 45, False if k == "Traded" else np.nan)
+    page, _ = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
+    assert "S1" in {r["t"] for r in page["setups"]["gap"]} and page["notes"]["S1"]["verdict"] == "Wait"
+
+
+def test_page_builds_when_no_stock_is_in_a_setup(world, monkeypatch):
+    px, info, etfs = world
+    for name in ("LEADER_RS", "BREAKOUT_MIN_RS", "MOMENTUM_TOP", "GAP_PCT"):
+        monkeypatch.setattr(s, name, 101)
+    page, _ = build.assemble(px, info, etfs, live=False, volume_final=True, share=1)
+    assert not any(page["setups"].values()) and page["minis"] == {} and len(page["notes"]) == 2 * s.TOP_LEADERS
 
 
 # ---------- downloads ----------
@@ -365,28 +551,50 @@ def test_members_table():
 
 # ---------- earnings, trading hours, and failed updates ----------
 
-def test_earnings_takes_the_next_date_and_gives_up_politely(monkeypatch):
-    today = pd.Timestamp.now(tz="America/New_York").date()
-    soon, later, past = (today + dt.timedelta(days=n) for n in (5, 95, -3))
+NOON = pd.Timestamp("2026-12-28 12:00", tz="America/New_York")
+
+
+def yahoo_stock(rows, **info):
+    """A stock as the library gives it. `rows` are (days from now, hour, profit a share, expected)."""
+    at = pd.DatetimeIndex([(NOON.normalize() + pd.Timedelta(days=d, hours=h)) for d, h, _, _ in rows])
+    table = pd.DataFrame({"EPS Estimate": [r[3] for r in rows], "Reported EPS": [r[2] for r in rows]}, at, dtype=float)
+    return type("T", (), {"info": info, "get_earnings_dates": lambda self, limit: table if len(rows) else None})()
+
+
+def test_report_reads_past_and_next_earnings(monkeypatch):
+    stock = yahoo_stock([(120, 16, np.nan, 1.3), (30, 16, np.nan, 1.1), (-60, 16, 1.0, .9), (-150, 8, .8, np.nan)], revenueGrowth=.25, isEarningsDateEstimate=False, financialCurrency="CAD")
+    monkeypatch.setattr(data.yf, "Ticker", lambda t: stock)
+    r = data.report("A", NOON.date())
+    day = lambda n: (NOON + pd.Timedelta(days=n)).date()
+    assert (r["next"], r["sure"], r["expect"], r["dollars"], r["sales"]) == (day(30), True, 1.1, False, 25)
+    assert r["past"] == [(day(-60), True, 1.0, .9), (day(-150), False, .8, None)]
+
+
+def test_report_falls_back_on_the_date_in_the_profile(monkeypatch):
+    soon = NOON + pd.Timedelta(days=9)
+    monkeypatch.setattr(data.yf, "Ticker", lambda t: yahoo_stock([], earningsTimestampStart=soon.timestamp()))
+    r = data.report("A", NOON.date())
+    assert (r["next"], r["sure"], r["sales"], r["past"]) == (soon.date(), False, None, [])
+    monkeypatch.setattr(data.yf, "Ticker", lambda t: yahoo_stock([]))
+    assert data.report("A", NOON.date()) == {}
+
+    class Refused:
+        info = property(lambda self: 1 / 0)
+        get_earnings_dates = lambda self, limit: 1 / 0
+    monkeypatch.setattr(data.yf, "Ticker", lambda t: Refused())
+    assert data.report("A", NOON.date()) == {}
+
+
+def test_reports_ask_twice_and_give_up_politely():
     asked = []
-    def ticker(t):
+    def ask(t, today):
         asked.append(t)
-        return type("T", (), {"calendar": {"Earnings Date": [past, later, soon]} if t == "A" else {}})()
-    monkeypatch.setattr(data.yf, "Ticker", ticker)
-    assert data.earnings(["A", "B"]) == {"A": soon.isoformat()} and asked == ["A", "B", "B"]      # a miss gets a second chance
+        return {"next": today} if t == "A" or asked.count("B") == 2 and t == "B" else {}
+    assert sorted(data.reports(list("ABCDEFG"), today=TODAY, ask=ask)) == ["A", "B"]
+    assert asked.count("A") == 1 and all(asked.count(t) == 2 for t in "BCDEFG")      # a miss gets a second chance
     asked.clear()
-    assert data.earnings([f"X{i}" for i in range(40)]) == {} and len(asked) == 5
-
-
-def test_an_earnings_date_refused_at_first_is_asked_for_again(monkeypatch):
-    soon, asked = pd.Timestamp.now(tz="America/New_York").date() + dt.timedelta(days=9), []
-    def ticker(t):
-        asked.append(t)
-        if asked == ["A"]:
-            raise RuntimeError("HTTP Error 401: Invalid Crumb")
-        return type("T", (), {"calendar": {"Earnings Date": [soon]}})()
-    monkeypatch.setattr(data.yf, "Ticker", ticker)
-    assert data.earnings(["A", "B"]) == {"A": soon.isoformat(), "B": soon.isoformat()}
+    assert data.reports([f"X{i}" for i in range(40)], ask=ask) == {} and len(asked) == 5       # Yahoo is refusing everything
+    assert data.reports([], ask=ask) == {}
 
 
 def test_session_knows_half_days(monkeypatch):
@@ -412,3 +620,13 @@ def test_failed_download(monkeypatch, tmp_path, args, fails):
     else:
         build.main()
     assert not (tmp_path / "out").exists()      # nothing is published either way
+
+
+def test_a_split_yahoo_forgot_is_adjusted_but_a_crash_is_not():
+    days = pd.bdate_range("2026-11-02", periods=20)
+    made = lambda v: pd.DataFrame({"SPLIT": [80.0] * 11 + [v] * 9, "CRASH": [80.0] * 11 + [20.0] * 9, "FINE": 50.0}, index=days)
+    px = {k: made(20.0) for k in ("Open", "High", "Low", "Close")} | {"Volume": made(20.0)}
+    asked = []
+    out = data.fix_splits(px, lambda t: asked.append(t) or ({days[10]: 4.0} if t == "SPLIT" else {}))
+    assert sorted(asked) == ["CRASH", "SPLIT"]
+    assert (out["Close"]["SPLIT"] == 20).all() and out["Volume"]["SPLIT"].iloc[0] == 320 and out["Close"]["CRASH"].iloc[0] == 80
